@@ -1,75 +1,52 @@
-Let’s **assume** that LLMs **actually speed up programming** and that the
-EU cannot catch up to AI coding tools from the US and China. If this
-is true, what can we do in the EU to **close the gap** enough that
-efficiency gains from LLMs stay lower than their compute cost?
+Pop!_OS 26.04 LTS is here after nearly a year of thoughtful feature development.    
 
- *In short: make secure programming easier for people
-again.* 🇪🇺
+With tons of improvements, new features, and the usual bug fixes, Pop!_OS 26.04 LTS feels right at home from the first boot. And when you're ready to make it your own, you can customize it until it looks and feels exactly the way you think a desktop should.
 
-Improve programming tooling, nurture template libraries, extend and
-integrate documentation, support maintainers, foster standardized
-interfaces, champion responsiveness, de-bloat stacks.
+It all starts with Constellations.
 
-## Practical steps for sovereignty
+## **What are Constellations?**
 
-Practical steps at moderate cost:<sup>[1](https://www.draketo.de/software/curb-ai-impact#fn.1)</sup>
+Constellations are COSMIC’s all-in-one bundled themes.  With a single click you can change the wallpaper, accent colors, icons, and fonts. It's literally a one-click switch for a full aesthetic change of your desktop. Instead of having to go to Desktop > Wallpaper, then Desktop > Appearance, then Desktop Panel, then Desktop Dock, then Desktop Window Management, all you do is go to Settings > Desktop > Appearance, select between dark or light mode, enable or disable automatic mode switching, and then select your theme.
 
-- Enhance copyleft compiler error messages (in gcc?)
-- Improve responsiveness, e.g. reduce keyboard to screen latency. – mlinksva
-- Support Free Software maintainers and foster infrastructure maintenance in the EU. If you know a project by heart, you can fix it much more easily.
-- Package and improve searchable documentation (via texinfo?)[2](https://www.draketo.de/software/curb-ai-impact#fn.2), [3](https://www.draketo.de/software/curb-ai-impact#fn.3) and spread discoverability of documentation akin to IntelliJ for Java and Emacs for elisp, but for most languages, frameworks, and libraries (via texinfo-lookup?).
-- Provide templates for common tasks like infrastructure setup (with proxmox?), adding an API endpoint, writing a report, etc. as executable documentation.
-- Simplify stacks and frameworks, spread common development practices, and strengthen security ergonomics (with BSI Grundschutz?).
-- Work towards more standardized interfaces between software components. Maintain reliable interface generation from specifications for different languages. Build interface contracts as the common denominator between different services, extendable for specifics. – Elias Probst[4](https://www.draketo.de/software/curb-ai-impact#fn.4)
-- Create more linters (reuse SonarQube Rules?).
+You can also apply the Frosted Glass effect to a Constellation, and edit nearly every aspect of a Constellation. Once you have your Constellation exactly as you want, export it so you have it as a backup, or to share with others.
 
-## Why we need these steps
+With Constellations, the desktop is truly yours to customize and keep.
 
-These steps make software development more resilient against changes
-due to LLMs.
+## **Also in 26.04:**
 
-> „What if the [worries by The Morpheus hold true](https://www.youtube.com/watch?v=mtNbPExBe_Y&t=1122) and *the EU cannot
-> become competitive in LLM development*, because USA and China
-> monopolized LLM development skill and infrastructure advantages? Which
-> steps can—cheaply—limit the impact of LLMs so our software
-> development stays competitive?“
+### **Drawing tablet support**
 
-I asked this question [in Mastodon](https://rollenspiel.social/@ArneBab/116827324007470571). To contribute, please answer the
-question there.
+Pop!_OS 26.04 LTS adds drawing tablet support, which brings precise, natural pen input and unlocks features like tilt sensitivity. That opens the door for graphic design, photo editing, animation, note-taking, CAD, and GIS applications.
 
-AI may still fail as a bursting bubble and take down large parts of
-the US economy with it (and more), but if it does not, the EU should
-be prepared to curb its impact—best by already having taken steps
-like the ones shown here.
+This release also adds an on-screen keyboard with touch and gamepad input.
 
-And if the AI bubble does not burst, these steps will still help
-software development in the EU. Money put into them **never goes to
-waste** (it also helps the ones who use LLMs for coding, just not as
-much), so I think that the EU should support these steps with at least
-1% of the overall funding AI companies receive.<sup>[5](https://www.draketo.de/software/curb-ai-impact#fn.5)</sup>
+### **Automatic updates**
 
-## How to do it?
+You can now enable automatic updates during the initial setup or within Settings > System & accounts > System & application updates. No missing crucial updates to the OS!
 
-- Increase funding of the nlnet foundation via EU Horizon 2020 and followups.
-- Increase funding of the Sovereign Tech Agency.
-- Adhere to and require Public Money Public Code.
-- Fund the Free Software Foundation Europe.[6](https://www.draketo.de/software/curb-ai-impact#fn.6)
+![Automatic updates enabled.](https://system76.com/blog/post/compress&w=1536&h=962&fm=webp)
 
-Also support [empirical programming language research](https://www.draketo.de/software/language-empiric.html). To improve our
-understanding how programming works best for humans.
+*Automatic updates enabled.*
 
-## Footnotes:
+### **Native applications**
 
-compared to the 1 trillion VC funding for US-based AI companies
-and who knows how much for Chinese ones.
+Additionally, the growing family of native applications includes COSMIC Viewer, COSMIC System Monitor, and a fully redesigned COSMIC Store.
 
-Improve search in documentation and add more examples; collect
-and integrate working examples in primary documentation. Piecing
-together info is where most people give up. – *thanks to
-libewa*.
+![COSMIC Viewer, COSMIC System Monitor and redesigned COSMIC Store.](https://system76.com/blog/post/compress&w=1536&h=960&fm=webp)
 
-Package more documentation as texinfo. Write automatic
-convertersions to texinfo for different documentation tools.
-Improve man-page integration. Since I started using local info
-lookup via texinfo for writing Guile Scheme, I wish that were
-available for every tool.
+*COSMIC Viewer, COSMIC System Monitor and redesigned COSMIC Store.*
+
+### **Additional features to enjoy:**
+
+- remote desktop support
+- accessibility improvements
+  - shake to find cursor
+  - scalable cursors
+  - improved screen magnification
+  - adjustable pointer size
+- configurable workspaces wrapping
+- improved gaming with pointer constraints
+- fullscreen improvements
+- automatic GPU selection improvements when working on hybrid systems
+
+As COSMIC is a rolling release desktop, users on 24.04 will have experienced many of these features. For the full 26.04 experience, do a fresh install. Pop 24.04 to Pop 26.04 upgrades will be activated in December.

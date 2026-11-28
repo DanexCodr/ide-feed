@@ -1,72 +1,362 @@
-*The fourth in a five-part series on European-funded open source projects in hardware and software.*
+It's only been a couple of months since [the last article](https://cetra3.github.io/blog/state-of-allocators-2026-part-2), and I am pleased to see that, after 10 years of limbo, allocators have finally been stabilised! While it *feels* like the never type did steal a bit of thunder, rust `1.100` was nonetheless a [**monumental** release](https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/). Congratulations on the team that shepherded this through.
 
-#### Three Homes, No Data Center
+So, now we have an MVP of the allocator API, what can we do with it? What does it get us besides closer feature parity with other system languages like C++ & Zig?
 
-Deuxfleurs, a French nonprofit, keeps its servers in members' homes in Lille, Nantes, and Massy: two or three second-hand Lenovo ThinkCentre mini PCs each, with a copy of the same data so its websites stay up when one of them loses power or fiber line. Quentin Dufour, one of the founders, says some major French websites already serve their pages from this setup. Next, the collective wants its email to work the same way.
+In this article I'll step through a few use cases that might be handy to the layman rust programmer, so hopefully you can see the benefit.
 
-The software for self-hosting email in this manner is called Aerogramme, and it isn't finished. Deuxfleurs still runs its own mail on Dovecot, a long-established open source mail server, and plans to move to Aerogramme around January 2027.
+## Allocators can adjust when memory is freed
 
-The collective is heading the opposite way from almost everyone else. According to the independent daily DNS measurements published by RIPE Labs, email for the million busiest domains on the web has consolidated dramatically: In 2016, 44.6 percent of these domains used small or self-hosted servers, and that share halved to 22.4 percent by July 2026. Small regional hosting companies and independents are losing accounts to corporate providers like Google and Microsoft, who together handled 38.6 percent of these busy domains.
+This was one of the leading cases for custom allocation. Dropping in rust is not free. There has been prior art in actually moving [memory to a dedicated thread to `Drop`](https://abrams.cc/rust-dropping-things-in-another-thread/) highly nested structures. This is actually only half a solution. You're still paying for the deallocation call costs, just it's not in the hot path anymore.
 
-Email is older than the Internet itself, and it still runs on open standards anyone can implement. Any server can deliver to any other, and any standards-compliant client can read any mailbox. It’s the hosting that has concentrated into a very few hands, eroding autonomy and giving hosting providers power over the data that travels through digital correspondence.
+Instead, what if we knew that we would have a period of time in our code, where we're going to allocate a lot of stuff, do something with it, and then free everything? A good example of this is a web request, or a database query.
 
-Two cases illustrate how this can limit operational independence. In May 2025, staff at the International Criminal Court (ICC) told the Associated Press that the court's chief prosecutor lost access to his Microsoft email account after he was named in US sanctions; Microsoft denies suspending services but hasn’t explained what happened to his account. In February 2026, the Dutch government told its parliament that the tax administration was moving about 40,000 workplaces to Microsoft 365 for lack of a short-term alternative, while acknowledging that Microsoft could be forced under state pressure to stop delivering services.
+A request comes in, fills in some data structures, and then when the request finishes, the memory isn't needed anymore so it's dropped. This sort of "burst" pattern of allocation, where you allocate a lot up front, and then tear things down all at once at the end, is quite common.
 
-The Dutch government reversed course in October: The tax administration, customs, and the benefits agency will run mail and calendar on their own servers from 2027, with European open source tools for storage and collaboration to follow. The question now: How are developers working to decentralize email hosting on a wider scale? Each obstacle pushing organizations off of small or self-hosted email servers has open source projects working on a solution. Three of them show how the pieces fit; all of them supported by NGI Zero, the EU-funded programs that enable open source research and development.
+For this we can use a bump allocator: reserve a big block of memory, and allocate from that, rather than paying the cost of talking to the system allocator for every allocation. Think of it like the [`BufReader`](https://doc.rust-lang.org/std/io/struct.BufReader.html) and [`BufWriter`](https://doc.rust-lang.org/std/io/struct.BufWriter.html) of std io, rather than make repeated syscalls to fetch data, we can *buffer* that data in a big block, so that we can reduce the overhead considerably.
 
-#### How Email Got Away from Us
+You want more memory? Just check if the size fits in our block, return that slice, increment our counter (bump!), and we're done. We can add more blocks as well, if we run out. This makes allocations very cheap, we don't need to keep much state around besides from a counter.
 
-In the 1990s, running your own mail server was ordinary. Universities and small companies did it, and so did Mauro De Gennaro. In 1993, as a teenager, he fetched mail for users of his bulletin board over UUCP: the dial-up protocol Unix machines used to exchange mail. He has worked on mail software for most of the three decades since. When he looked at the open source stack again about six years ago, he saw "it's the same software that companies and servers have been using for over 20 years."
+The downsides of this approach is when we come to *deallocate* memory. We don't keep track around where individual allocations are made. However, this actually solves our *drop takes a long time* problem, since we can just deallocate everything all at once.
 
-He counts 12 separate programs to run a conventional self-hosted setup. Each has its own configuration format and logs, written by different people in different styles. The software works well, he says, but was "designed and documented for other developers." Bundles such as Mailcow and Mail-in-a-Box install the whole set at once: “They abstract the complexity," De Gennaro says, "but they do not remove it." Since all of it was designed for a single machine, running it as a cluster server is possible in the same way it's possible to take a Fiat Cinquecento and turn it electric: "It was not designed for that." Google launched Gmail into that friction in 2004, with a gigabyte of free storage, and let companies run their own domain's mail on it. "Then they started billing," De Gennaro says. The users were captive, and moving email is disruptive enough that few of them left.
+Essentially if the impl of the bump allocator is:
 
-Ben Bucksch joined the Mozilla mail team in the late 1990s, where his first contribution made email links clickable; he also served in leadership for the Thunderbird Council and invented AutoConfig, which lets a mail client set up an account from nothing but an email address. In his telling, the lock-in started within the client.
+```
+const SIZE: usize = 32 * 1024 * 1024;
+const LAYOUT: Layout = Layout::new::<[u8; SIZE]>();
 
-IT departments think about email as servers; “what users want is to keep their workflow," Bucksch says. Microsoft shaped those workflows with Outlook's calendar and corporate features: Outlook works properly only with Microsoft Exchange, and Microsoft is pushing Exchange customers into its cloud. By some estimates, about 75 percent of professional mailboxes are on Office 365. "If we want to free the lock-in," he says, "we need to start with the client."
+struct Bump {
+    // one big 32MiB block from the global allocator
+    data: NonNull<u8>,
+    // how much of it we've handed out
+    used: Cell<usize>,
+}
 
-Dufour and Armaël Guéneau of Deuxfleurs locate the problem in operations. IMAP is the protocol most clients use to read mail. An IMAP server has to serve webmail that queries the server for every view, desktop clients such as Thunderbird that synchronize whole mailboxes, and phones that do some of each. Implementing it is hard; the reliability people expect is harder. When the tax office sends you an email, Dufour says, "it must work." The expertise to run mail at that level, Guéneau says, "tends to be captured by hyperscalers."
+impl Bump {
+    fn new() -> Self {
+        let data = Global.allocate(LAYOUT).expect("out of memory").cast::<u8>();
+        Bump { data, used: Cell::new(0) }
+    }
+}
 
-As Dufour tells it, Google didn't adapt existing mail software; it built Gmail on top of its distributed storage. Open source mail software was designed for one machine first, so adding distribution later, he says, requires "really huge trade-offs."
+impl Drop for Bump {
+    fn drop(&mut self) {
+        // hand the whole block back in one go
+        unsafe { Global.deallocate(self.data, LAYOUT) }
+    }
+}
 
-Reclaiming email is more complex than deciding to run your own server and navigating the software. Your service has to fluently speak with the large providers and support migration without disrupting service. And, of course, it needs sustainable funding.
+unsafe impl Allocator for &Bump {
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        // where we are in memory
+        let data = self.data.as_ptr();
 
-Today, publicly funded teams are working on solving each of those three problems.
+        // how much we've used of `data` already
+        let used = self.used.get();
 
-#### Rebuilding Server, Client, and Storage
+        // given the requested alignment, how many bytes do we need past `data` + `used`
+        let alignment_padding = data.wrapping_add(used).align_offset(layout.align());
 
-Stalwart, the server from De Gennaro’s team, focuses on streamlining the software to replace 12 programs with one: Installation takes two commands and a six-screen web wizard. It speaks every common mail and collaboration protocol: SMTP for sending, IMAP and POP3 for reading, JMAP for web-based mail, and CalDAV and CardDAV for calendars and contacts. Spam filtering, sender authentication, and TLS encryption are built in. Give it a token for a DNS provider such as Cloudflare or Route 53, and the server publishes its own mail records. Behind the wizard are nearly 3,000 settings across 176 screens, which most operators never touch. De Gennaro calls Stalwart "the software at the other end of your email client or calendar client."
+        let start = used + alignment_padding;
+        let end = start + layout.size();
 
-Stalwart 1.0 was released in October 2026 after five and a half years of development. NGI Zero funded the project with two grants: one for the mail server, and one for calendars, contacts, and file storage.
+        if end <= SIZE {
+            // bump!
+            self.used.set(end);
+            let ptr = unsafe { NonNull::new_unchecked(data.add(start)) };
+            return Ok(NonNull::slice_from_raw_parts(ptr, layout.size()));
+        }
 
-For users who can’t leave Outlook features behind, there’s Parula. Keeping the application logic strictly separate from a thin interface layer, and a well thought-out common logic, so a new protocol takes “just a few thousand lines of code,” Bucksch and his team at Beonex GmbH built an Outlook-like interface alongside a modern interface, a chat-style view and a classic three-pane view. It runs on a JMAP server or any other mail server and offers shared team mailboxes, delegated access so an assistant can run a manager’s calendar, and free/busy lookups for team meetings. It speaks IMAP, JMAP, and POP3, plus four from Microsoft: Exchange Web Services (EWS), Exchange ActiveSync, Microsoft Graph, and Outlook Web Access.
+        // an actual bump allocator would grab another block here
+        Err(AllocError)
+    }
 
-Partially funded by NGI Zero, Parula also removes a dependence most people never notice. Multi-factor login typically runs through Google's or Microsoft's identity services; an AutoConfig extension allows a client to discover and log in directly to an organization's own identity server. Bucksch says that Parula is the first desktop client that does this.
+    unsafe fn deallocate(&self, _ptr: NonNull<u8>, _layout: Layout) {
+        // deliberately a no-op!
+    }
+}
+```
 
-Aerogramme, an IMAP server that doesn't keep any state of its own, answers the operations problem in the storage. It doesn’t send or receive mail, so it needs a separate mail transfer agent such as Postfix; then it encrypts each mailbox on Garage, compatible with Amazon’s S3 interface. Garage replicates every piece of data in three locations, so users can still read and write their mail if a site goes offline. This design for power cuts and residential Internet connections gave up perfect synchronization, but it spreads maintenance work among five to ten members rather than requiring one big server host to give up all his weekends.
+Then we can use it like so:
 
-The research problem, Dufour says, is mapping the mail, calendar, and contact protocols cleanly onto object storage. Aerogramme is still on the way, with internal deployment planned for January 2027 and a public beta a few months later. To get there, a second grant funded through NGI Zero is supporting a hunt for edge cases where a network delay or a failure halfway through writing could lose a message.
+```
+struct Node<'a> {
+    value: u64,
+    parent: Option<&'a Node<'a>>,
+}
 
-The three projects already interoperate with each other and with other email programs on the NLnet list funded by NGI Zero. Parula lists Stalwart as a supported server; Stalwart can keep its messages in Garage. Bucksch and De Gennaro both name Mox as another server built as a single package. Different teams, working separately, have split the email problem and built solutions that fit back together.
+// our bump allocator
+let bump = Bump::new();
 
-###### Subscribe to our [Linux Newsletters](https://us2.list-manage.com/subscribe?u=1c76cb37f73773b4962ae429b&id=15836edcb2)  
+// leak here gives us a ref tied to the arena, the memory still goes when we drop our allocator
+let mut leaf: &Node = Box::leak(Box::new_in(Node { value: 0, parent: None }, &bump));
 
-Find [Linux and Open Source Jobs](https://opensourcejobhub.com/)  
+for i in 1..1_000_000 {
+    leaf = Box::leak(Box::new_in(Node { value: i, parent: Some(leaf) }, &bump));
+}
 
-Subscribe to our [ADMIN Newsletters](https://us2.list-manage.com/subscribe?u=1c76cb37f73773b4962ae429b&id=6820c9c211)
+// this takes virtually no time at all!
+drop(bump);
+```
 
-# Support Our Work
+There are a few tradeoffs for doing things like this in a bump allocator, and not *every* allocation is going to benefit. Hence why it's important to be able to adjust our allocation strategy locally rather than just globally. However, an astute reader might notice that, if we are bumping large swathes of memory, this is going to possibly cause our memory usage to increase considerably. Well, that brings us to our next section: memory accounting.
 
-*Linux Magazine* content is made possible with support from readers like you. Please consider contributing when you’ve found an article to be beneficial.
+## Allocators can let us know how much memory they're using
 
-## News
+The next challenge that can be solved by custom allocators is knowing *how much* memory particular sections of code is being used. I.e, memory accounting. The key here is that, we can use existing allocators, and sprinkle in some extra bookkeeping to keep a pretty accurate ledger.
 
-- [System76 Announces the New Thelio Prime Desktop](http://www.linux-magazine.com/Online/News/System76-Announces-the-New-Thelio-Prime-Desktop) [Hardware](http://www.linux-magazine.com/tags/view/Hardware) , [Linux](http://www.linux-magazine.com/tags/view/Operating+Systems/Linux) , [Thelio](http://www.linux-magazine.com/tags/view/Desktop/Thelio) The makers of the Thelio desktop line and Pop!_OS have released a powerful small form factor PC.
-- [A Must See KDE Documentary](http://www.linux-magazine.com/Online/News/A-Must-See-KDE-Documentary) [Community](http://www.linux-magazine.com/tags/view/Community) , [KDE](http://www.linux-magazine.com/tags/view/Desktop/KDE) It doesn't matter what desktop environment you prefer, this KDE documentary should top your list of things to watch.
-- [New KORA Linux Distro to Harness the Power of Local AI](http://www.linux-magazine.com/Online/News/New-KORA-Linux-Distro-to-Harness-the-Power-of-Local-AI) [Artificial Inte...](http://www.linux-magazine.com/tags/view/HPC/Artificial+Intelligence) , [Operating Systems](http://www.linux-magazine.com/tags/view/Operating+Systems) The development team behind CyanogenMod, Android, and Playtron unveils KORA, a Linux distribution built specifically for AI nerds.
-- [Epic Games Targets Linux for New Launcher](http://www.linux-magazine.com/Online/News/Epic-Games-Targets-Linux-for-New-Launcher) [Steam](http://www.linux-magazine.com/tags/view/Games/Steam) , [SteamOS](http://www.linux-magazine.com/tags/view/Operating+Systems/Linux/SteamOS) The Epic Games new launcher is still in preview, but it looks to land on several Linux distributions.
-- [Fedora 45 Now Available](http://www.linux-magazine.com/Online/News/Fedora-45-Now-Available) [Fedora](http://www.linux-magazine.com/tags/view/Operating+Systems/Linux/Fedora) , [Operating Systems](http://www.linux-magazine.com/tags/view/Operating+Systems) The latest iteration of Fedora has arrived with Gnome 51 and KDE Plasma 6.8.
-- [Linux 7.4 is "Much Healthier" Thanks to AI](http://www.linux-magazine.com/Online/News/Linux-7.4-is-Much-Healthier-Thanks-to-AI) [Artificial Inte...](http://www.linux-magazine.com/tags/view/HPC/Artificial+Intelligence) , [Kernel](http://www.linux-magazine.com/tags/view/Programming/Kernel) At nearly 42 million lines, Linux 7.4 is the largest merge in the kernel’s history.
-- [Working Exploit for a Linux Kernel Flaw Made Public](http://www.linux-magazine.com/Online/News/Working-Exploit-for-a-Linux-Kernel-Flaw-Made-Public) [Kernel](http://www.linux-magazine.com/tags/view/Programming/Kernel) , [Security](http://www.linux-magazine.com/tags/view/Security) , [vulnerability](http://www.linux-magazine.com/tags/view/Security/vulnerability) Even before a bug received its CVE identifier or an upstream fix, the local privilege escalation vulnerability exploit found its way into the wild.
-- [r/opensource Bans AI-Assisted and AI-Related Projects](http://www.linux-magazine.com/Online/News/r-opensource-Bans-AI-Assisted-and-AI-Related-Projects) [Artificial Inte...](http://www.linux-magazine.com/tags/view/HPC/Artificial+Intelligence) , [Community](http://www.linux-magazine.com/tags/view/Community) , [projects](http://www.linux-magazine.com/tags/view/Community/projects) The de facto subreddit for all things open source has not only banned AI-related projects but also users who "don't speak English."
-- [Bottlenecks Discovered by Meta Engineers Lead to Scalability Improvements](http://www.linux-magazine.com/Online/News/Bottlenecks-Discovered-by-Meta-Engineers-Lead-to-Scalability-Improvements) [Kernel](http://www.linux-magazine.com/tags/view/Programming/Kernel) , [Performance](http://www.linux-magazine.com/tags/view/HPC/Performance) Thanks to a small group of engineers at Meta, the Linux kernel module kernfs has been improved, which has led to some serious gains.
-- [PwnEscape Poses VM Vulnerability](http://www.linux-magazine.com/Online/News/PwnEscape-Poses-VM-Vulnerability) [cyberattack](http://www.linux-magazine.com/tags/view/Security/cyberattack) , [KVM](http://www.linux-magazine.com/tags/view/Virtualization/KVM) , [vulnerability](http://www.linux-magazine.com/tags/view/Security/vulnerability) A guest-to-host escape flaw in Linux KVM, named PwnEscape, might be yet another means of attacking Linux.
+There are a number of use cases that accounting can shape the behaviour of code. Say you have a cache of objects, and you want to set a threshold above which, we start evicting entries. Or say you want to do an external sort, but you don't know how big your data structures are at the start, but you want to use up as *much* memory as possible. Or maybe you are wanting to place a limit on a code sandbox, because it's sharing resources with other sandboxes.
+
+What you can do is wrap an allocator, with a custom accounting layer, and use this to drive your decisions. I.e, here is a very trivial example:
+
+```
+struct AccountedAllocator<A: Allocator> {
+    inner: A,
+    allocated: AtomicUsize,
+}
+
+impl<A: Allocator> AccountedAllocator<A> {
+    fn new(inner: A) -> Self {
+        Self { inner, allocated: AtomicUsize::new(0) }
+    }
+
+    fn allocated(&self) -> usize {
+        self.allocated.load(Ordering::Relaxed)
+    }
+}
+
+unsafe impl<A: Allocator> Allocator for &AccountedAllocator<A> {
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        // pass the allocation through, and count it if it succeeded
+        let ptr = self.inner.allocate(layout)?;
+        self.allocated.fetch_add(layout.size(), Ordering::Relaxed);
+        Ok(ptr)
+    }
+
+    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+        unsafe { self.inner.deallocate(ptr, layout) };
+        self.allocated.fetch_sub(layout.size(), Ordering::Relaxed);
+    }
+}
+```
+
+Then we can wrap the global allocator, and see how much our cache is using:
+
+```
+let accounted = AccountedAllocator::new(Global);
+
+let mut cache: Vec<u8, _> = Vec::new_in(&accounted);
+
+cache.extend_from_slice(&[0; 1024]);
+// cache is using 1024 bytes
+println!("cache is using {} bytes", accounted.allocated());
+
+cache.extend_from_slice(&[0; 4096]);
+// cache is using 5120 bytes
+println!("cache is using {} bytes", accounted.allocated());
+
+drop(cache);
+// cache is using 0 bytes
+println!("cache is using {} bytes", accounted.allocated());
+```
+
+### Shameless Plug: the Thresher crate
+
+Now, a single atomic, while is great for an example, does have some perf overhead. So, one of the crates that I have created, while keeping in mind performance, is [`thresher`](https://github.com/cetra3/thresher): an accounting allocator with a callback on threshold. It uses a combined "local" task/thread and "global" counter to avoid atomic contention, feeding back in every 64KiB of allocation.
+
+[`thresher`](https://github.com/cetra3/thresher) gets its name from the *cutest* shark: the [Thresher Shark](https://en.wikipedia.org/wiki/Thresher_shark).
+
+Now, what you can do with [`thresher`](https://github.com/cetra3/thresher) is, use it to trigger callbacks when allocations are hit:
+
+```
+let thresher = Thresher::new();
+thresher.set_callback_threshold(100 * 1024 * 1024);
+thresher.set_callback(|allocation| {
+    println!("Threshold reached! Allocated: {} bytes", allocation);
+});
+
+// This is what we're adding to our vec each loop
+let bytes = vec![0u8; 10 * 1024 * 1024];
+
+// The vec allocates through the handle, so its buffer counts towards the
+// threshold. `bytes` above uses the global allocator and is not counted
+let mut vec = Vec::<u8, _>::new_in(thresher.handle());
+
+for i in 0..10 {
+    println!("Loop {i}, Vec Capacity: {}", vec.capacity());
+    vec.extend(&bytes);
+}
+```
+
+This prints out what you'd expect:
+
+```
+Loop 0, Vec Capacity: 0
+Loop 1, Vec Capacity: 10485760
+Loop 2, Vec Capacity: 20971520
+Loop 3, Vec Capacity: 41943040
+Loop 4, Vec Capacity: 41943040
+Loop 5, Vec Capacity: 83886080
+Loop 6, Vec Capacity: 83886080
+Loop 7, Vec Capacity: 83886080
+Loop 8, Vec Capacity: 83886080
+Threshold reached! Allocated: 167772160 bytes
+Loop 9, Vec Capacity: 167772160
+```
+
+One production use case, is that we're using [`thresher`](https://github.com/cetra3/thresher) on [logfire](https://pydantic.dev/logfire) to provide us heap profiles of our rust services when memory hits a configured threshold. I did a deep dive into heap profiles and why they are extremely useful in an older blog: [a tale of two lengths](https://cetra3.github.io/blog/a-tale-of-two-lengths/). In thresher you can find a [jemalloc example](https://github.com/cetra3/thresher/blob/main/examples/jemalloc.rs) where you can instrument this yourself!
+
+OK so we can control memory when it is dropped, we can use memory accounting to know how much memory we're using, what's left? How about where it goes?
+
+## Allocators can control where memory lives
+
+This is probably the more esoteric of the 3 examples I wanted to give. There are some situations where you actually need to control where the memory lives, and sometimes by doing some allocation tricks you can get better performance out.
+
+### Allocating on the stack
+
+One example would be what [`smallvec`](https://github.com/smallvec/smallvec) and friends do. Instead of going straight to the heap to allocate things, they have a small amount that lives on the stack, and *only* if allocations go above a certain size, then do they write to the heap.
+
+While `smallvec` is more battle tested, here is some example code about how you could do this with the allocator API:
+
+```
+const SIZE: usize = 8192;
+
+struct SmallStack {
+    // store the first 8KiB on the stack
+    data: UnsafeCell<[MaybeUninit<u8>; SIZE]>,
+    // how much we've already allocated on our stack
+    used: Cell<usize>,
+}
+
+impl SmallStack {
+    fn new() -> Self {
+        Self {
+            data: UnsafeCell::new([MaybeUninit::uninit(); SIZE]),
+            used: Cell::new(0),
+        }
+    }
+}
+
+unsafe impl Allocator for &SmallStack {
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        // where we are in memory
+        let data = self.data.get().cast::<u8>();
+
+        // how much we've used of `data` already
+        let used = self.used.get();
+
+        // given the requested alignment, how many bytes do we need past `data` + `used`
+        let alignment_padding = data.wrapping_add(used).align_offset(layout.align());
+
+        let start = used + alignment_padding;
+        let end = start + layout.size();
+
+        // if we have enough on our local stack:
+        if end <= SIZE {
+            self.used.set(end);
+            let ptr = unsafe { NonNull::new_unchecked(data.add(start)) };
+            Ok(NonNull::slice_from_raw_parts(ptr, layout.size()))
+        } else {
+            // otherwise allocate on the standard heap
+            Global.allocate(layout)
+        }
+    }
+
+    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+        let data = self.data.get().addr();
+
+        // if this isn't an address in our data
+        if !(data..data + SIZE).contains(&ptr.as_ptr().addr()) {
+            unsafe { Global.deallocate(ptr, layout) };
+        }
+    }
+}
+```
+
+Then we can use our toy stack first allocator:
+
+```
+// needs to live longer than our vec
+let stack = SmallStack::new();
+
+let mut vec: Vec<u32, _> = Vec::new_in(&stack);
+
+// fits in our stack data buffer
+for i in 0..32 {
+    vec.push(i);
+}
+
+// will eventually spill to the heap
+for i in 32..10_000 {
+    vec.push(i);
+}
+```
+
+Et voila! We have smaller allocations on the stack and then push to the heap as needed. This can give some good performance boosts.
+
+### Allocating with stronger alignment
+
+Normally when you align memory allocations, this is based upon the thing that is being allocated for. I.e, is it a `u64`? align to 8 bytes or a `u32`? align to 4. If it's not correctly aligned, this can cause undefined behaviour and all sorts. You notice in both the bump and small stack example I had to do some shenanigans to find the next appropriately aligned address. However, there is *some* scenarios where the alignment of memory is external to what is being allocated.
+
+In linux, when you read anything from disk via standard syscalls, you are *usually* reading from the kernel's page cache. I.e, the spare memory the kernel has around to make things transparently fast. Most of the time that is fine, but there are some times when you want to bypass it.
+
+I.e, there is a [**long** standing bug in kubernetes](https://github.com/kubernetes/kubernetes/issues/43916) that can cause pod eviction if you are using the page cache. Or: if you are doing your own caching layer, sometimes it doesn't make sense to double up on memory devoted to caching files.
+
+So, there is a bailout provided, in the guise of `O_DIRECT` that allows you to *directly* access files from the file system. However: one of the requirements of using this flag is that you are reading or writing into memory that is aligned to the device's logical block size. This is *usually* a multiple of 512, but can be less or more depending on the hardware.
+
+The implementation of a block aligned allocator is pretty simple, here's one where we just hardset it to `4096`:
+
+```
+#[derive(Clone, Copy)]
+struct BlockAligned;
+
+// hard set here, but we could make this derived from the device itself!
+const BLOCK_SIZE: usize = 4096;
+
+unsafe impl Allocator for BlockAligned {
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        let layout = layout.align_to(BLOCK_SIZE).map_err(|_| AllocError)?;
+        Global.allocate(layout)
+    }
+
+    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+        let layout = layout.align_to(BLOCK_SIZE).expect("layout must come from BlockAligned");
+        unsafe { Global.deallocate(ptr, layout) }
+    }
+}
+```
+
+With this, we can now write simple code to read directly using `O_DIRECT`:
+
+```
+let mut buf: Vec<u8, BlockAligned> = Vec::new_in(BlockAligned);
+buf.resize(BLOCK_SIZE, 0);
+
+let mut file = OpenOptions::new()
+    .read(true)
+    .custom_flags(libc::O_DIRECT)
+    .open(path)?;
+
+file.read_exact(&mut buf)?;
+```
+
+Here, the `read_exact` call *can* fail on some devices if we're not using block size aligned allocations.
+
+Like with the stack first allocation, there are libraries that allow you do this already, such as the [`aligned-vec`](https://github.com/sarah-quinones/aligned-vec) crate, with their own data types to work nicely.
+
+But here's the rub: say you had an application where you wanted to blend and mix in different allocation strategies: some vecs you want to be block aligned, some you want allocated on the stack, but you want to be able to use shared methods for both. Do we *want* to use `smallvec` and `aligned-vec` in order to deal with a data structure that is essentially the same thing, just *allocated* differently?
+
+std allocators allows you to be *generic* over the collections, regardless of allocator used:
+
+```
+fn do_something<A: Allocator>(my_vec: &mut Vec<u32, A>) {}
+```
+
+And I think that's pretty powerful.
+
+## Conclusion and wrapping up
+
+It's going to take a bit of time for the ecosystem to catch up to custom allocators. A lot of popular crates have an MSRV policy that precludes them from using even new standard features, and some existing crates, which I would think are a shoe in for the new allocator API, as of writing do not yet have support.
+
+The libs team isn't done yet. This is the MVP of allocators, and, like I mentiond in the [the last article](https://cetra3.github.io/blog/state-of-allocators-2026-part-2), this is the *beginning* of custom allocator support. There is still work to go to support other collection types like maps etc.. so much to be done. I think that what we have is useful enough to start using it now, and also to start adapting and allowing library consumers the ability to provide their own allocators with their API.
+
+I'm excited to see what people build, and what other use cases are unlocked with it!
