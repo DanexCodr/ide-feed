@@ -1,49 +1,61 @@
-On September 29, Spotify experienced an outage that disrupted users’ access to the platform. This outage was triggered by a series of changes to our deployment platforms that resulted in a set of conflicts that ended up impacting our main authentication system. This had a cascading effect across our fleet, leading to a long tail in resolution. We’re committed to learning from each outage on our platform to improve our service, and we’re sharing those learnings here to hold ourselves accountable.
+![A row of WD EasyStore drives on a cluttered workbench.](https://pub-430e0c9ecb66464fa6999cd23a749d13.r2.dev/content/images/size/w1000/2026/11/black-friday-hard-drive-prices-are-messed-up/row-of-easystore-drives-on-a-cluttered-workbench.webp)
 
-## What happened?
+For years now, I’ve made it an annual tradition to replace one or two hard drives on Black Friday. I typically run around ten physical disks, and swapping a couple out each year means I almost never have a drive older than five years in my systems. I’ve even previously made videos about [shucking disks around this time of year](https://www.youtube.com/watch?v=c2mvIbY9n28).
 
-Our deployment system deploys two main types of workloads; regular [Kubernetes](https://kubernetes.io/) Deployments, and [Argo](https://argo-cd.readthedocs.io/en/stable/) Rollouts. These workload types are similar, but the schema for defining them differs slightly. We deploy these workloads via ArgoCD to one test environment, and to several production environments.
+But current hardware pricing is totally screwed. So what is a lifelong self-hoster to do in times like these? With disk capacities increasing massively over the last 10 years I can now fit 20TB per slot. This means I could realistically go from ten spinners to five, and not really feel it too acutely. This will mean redoing my zpool layouts, which in turn means shuffling some data around as ZFS doesn’t like changes to the layout of existing pools. But, at these prices, I’m starting to think the hassle might be worth it.
 
-We rolled out two changes to the deployment system that were independently tested, but conflicted when combined. The first change affected how our test environments are configured (e.g. testing runs fewer instances, and omits some automated health checks). The second change affected how we compute the difference between the current state and a desired new state, so that we can perform a deployment.
+Let’s take a look at disk prices over the past 8 years in today’s post.
 
-The conflict was that one rollout changed the type of the deployed workloads (from Kubernetes Deployment to Argo Rollout), and the second changed which configuration parameters are excluded from the automated diff. Because of this, we accidentally included the field that sets the number of replicas - *minReplicas*. The correct behavior is for the Kubernetes’ autoscaler to manage the number of replicas, and the deployment system should leave the field untouched. Instead, the deployment system sets the replicas field to the minimum number of replicas, on every sync.
+The 20TB WD EasyStore I bought for **$249.99** in November 2024 is, today, on sale, **$549.99** this Black Friday. $300 more than 2 years ago for the same product, from the same store. It shows just how bad hard drive pricing has gotten ([BestBuy 20TB listing](https://www.bestbuy.com/product/wd-easystore-20tb-external-usb-3-0-hard-drive-black/6500985)).
 
-This only happened under certain conditions: the affected services needed to use Argo Rollouts but also have a testing environment. Among the services affected was one that’s critical to keeping people logged in, and without it Spotify apps couldn’t load content or play music
+Shucking is homelab speak for taking a perfectly good external drive out of its USB enclosure and sticking the SATA drive in your server. At $12.50/TB it was a fantastically affordable way to get massive amounts of storage. At $27.50/TB, absolutely not.
 
-The re-issuing of tokens after downtime causes significant increases in load, even with best practices like client backoffs. This overwhelmed the remaining instances, causing those to fail. Combined with an erroneous reconciliation loop that lowered the number of instances, the system kept failing instead of scaling up and recovering automatically. The first attempt to manually scale up did not sufficiently account for this increase; at the start of recovery, the login system handled 200 times more traffic than before the incident to serve the backlog of users with missing tokens.
+## I dug through my receipts
 
-Most regions, what we call the datacentres we use that are distributed across the world, recovered by 16:30 UTC. In one European region, the flood of returning apps then overwhelmed the services behind authentication and, as a result of this,  full recovery took until 19:34 UTC.
+In November 2018 I bought five 10TB EasyStores for $179.99 each. At the time I wrote about doing the rounds of my local Best Buys to pickup more drives on Black Friday as quantities were limited at each location ([My 2018 server build log](https://blog.ktz.me/new-server-build-log/)).
 
-Some key contributing factors to this particular outage that we learned along the way are;
+| Order date | Drives | Each | $/TB |
+| --- | --- | --- | --- |
+| Nov 8, 2018 | 5 × 10TB | $179.99 | $18.00 |
+| Oct 13, 2020 | 2 × 12TB | $174.99 | $14.58 |
+| Nov 1, 2021 | 2 × 14TB | $199.99 | $14.29 |
+| May 11, 2022 | 1 × 14TB | $249.99 | $17.86 |
+| Aug 29, 2022 | 1 × 14TB | $239.99 | $17.14 |
+| Oct 28, 2023 | 3 × 18TB | $199.99 | **$11.11** |
+| Nov 21, 2024 | 1 × 20TB | $249.99 | $12.50 |
+| May 5, 2025 | 1 × 20TB | $279.99 | $14.00 |
 
-- **Deployment configuration mismatch:** A rule derived from testing was applied to production despite different workload types, allowing Argo CD to repeatedly overwrite autoscaler-managed replica counts.
-- **Insufficient capacity safeguards:** Our login service's minimum replica count was too low to protect against downscaling.
-- **Automation kicked in at the wrong time:** Our automation reapplied the faulty configuration, which slowed manual recovery. We've since simplified how responders can pause this process during an incident.
-- **Ambiguous symptoms:** It was difficult to distinguish crashes causing capacity loss, versus capacity loss causing crashes. A concurrent large deployment added competing hypotheses.
-- **Recovery overloaded other services:** Services had scaled down during the outage; returning traffic created a thundering herd requiring more aggressive scaling than initially anticipated.
-- **Observability and operational friction:** Overloaded services underreport request traffic if it is dropped early as part of loadshedding.
+October 2023 was my best haul on a per-TB basis. Three 18TB drives put 54TB in my hands for $599.97. This year’s “deal” is fifty bucks shy of that *entire order*. Best Buy was still advertising those 18TB drives for $199.99 in November 2023. [November 2023 deal archive](https://slickdeals.net/f/17069239-18tb-wd-easystore-usb-3-0-external-hard-drive-200-free-store-pickup)
 
-## Timeline (UTC)
+## What about ServerPartDeals?
 
-- **13:45** - Errors begin increasing.
-- **13:56** - Our central incident management coordination team is paged.
-- **13:57** - Our login system “panic mode alert” paged the owning team.
-- **14:04** - Responders identify the specific login service that is impacted.
-- **14:50** - Infrastructure teams prepare additional Kubernetes cluster capacity for recovery.
-- **14:50-16:30 **- Troubleshooting on versions for the specific affected services, attempts to scale up continuously fail.
-- **16:30** - Login is starting to recover; returning traffic puts pressure on other backend services. Deployments remain frozen.
-- **16:30** - Regions starting to recover and most come back online, deployments reactivated.
-- **17:25 **- Preventing “thundering herd”: login set to 3x the normal CPU/memory resources.
-- **17:44** - Fixing failing downstream services as the problem continues to trickle down, issues scaling up some services.
-- **18:32 - **Some services still showing peaks but self-correcting over time.
-- **19:31** - Suspected bug responsible for the incorrect downscaling.
-- **19:34** - The incident is declared “all-clear”.
+Buying refurbished or recertified enterprise drives used to be an easy way to bring the cost down. In August 2024 I bought four recertified 14TB Ultrastars from ServerPartDeals for **$529.96 before tax**. That was 56TB at **$9.46/TB**, even cheaper than the EasyStores and no shucking to do.
 
-## Changes we’re making
+| Drive | 2024 price per drive | Nov 26, 2026 listing | Change per TB |
+| --- | --- | --- | --- |
+| WD Ultrastar HC530 14TB 4Kn, recertified (`WUH721414ALN604`) | $129.99 · $9.29/TB | $204.99 · $14.64/TB · [Sold out](https://serverpartdeals.com/products/western-digital-ultrastar-dc-hc530-wuh721414aln604-0f31102-14tb-7-2k-rpm-sata-6gb-s-4kn-3-5-recertified-hard-drive) | +58% |
+| WD Ultrastar HC530 14TB 512e, recertified (`WUH721414ALE6L4`) | $134.99 · $9.64/TB | $429.00 · $30.64/TB · [Sold out](https://serverpartdeals.com/collections/western-digital-recertified-all-caps/products/western-digital-ultrastar-dc-hc530-wuh721414ale6l4-0f31284-14tb-7-2k-rpm-sata-6gb-s-512e-512mb-3-5-se-manufacturer-recertified-hdd) | +218% |
+| Seagate Exos X20 20TB, refurbished (`ST20000NM007D`) | $235.94 · $11.80/TB | $589.00 · $29.45/TB · [In stock](https://serverpartdeals.com/collections/sata/products/seagate-exos-x20-st20000nm007d-20tb-7-2k-rpm-sata-6gb-s-3-5-refurbished-hdd) | +150% |
+| Seagate Exos X22 20TB, recertified (`ST20000NM004E`) | $224.99 · $11.25/TB · later refunded | $649.00 · $32.45/TB · [Sold out](https://serverpartdeals.com/collections/20tb-to-30tb-hard-drives) | +188% |
 
-We’re committed to learning from each incident and are working on the following as priorities:
+The sad truth is that across the board prices are up a minimum of 58%, and sometimes as much as 218% in just a year or two.
 
-- Prevent deployment automation from overwriting autoscaler-managed replica counts, and evaluate stronger safeguards against accidental downscaling.
-- Simplify our existing emergency controls for manual overrides, pausing deployment automation, and scaling services.
-- Improve guidance and tooling for gradually restoring traffic from the thundering herd and scaling services together with their dependencies.
-- Improve workload behavior during overload; improve loadshedding, and ensure reliable usage metrics.
+## How we got down to three HDD makers
+
+When the EasyStore is that bad, my first instinct is to shop around. Maybe I should try another retailer (to be clear I’m not blaming BestBuy for any of this), buy an enterprise drive, see what’s available recertified. But follow those listings back to the companies that actually make the drives and the choices narrow pretty quickly. There are three big HDD makers left. How did we end up with so few?
+
+Maxtor bought Quantum’s hard drive business in 2001, then Seagate bought Maxtor in 2006. Hitachi combined IBM’s disk business with its own to form HGST in 2003, and Toshiba bought Fujitsu’s HDD business in 2009. Seagate bought Samsung’s HDD business in December 2011, and Western Digital bought HGST in March 2012. The FTC required WD to sell desktop-drive manufacturing assets to Toshiba to keep a third supplier in that market. That left Seagate, Western Digital and Toshiba.
+
+The 2011 Thailand floods hit while those last two deals were underway. WD halted production at all its Thai plants, and its average hard drive selling price went from $45 in fiscal 2011 to $62 in fiscal 2012. There was also a price-fixing case further up the supply chain. NHK Spring pleaded guilty in 2019 to fixing prices for the suspension assemblies that hold the read/write heads, and the court approved a $28.5 million fine. [WD’s 2012 annual report](https://www.sec.gov/Archives/edgar/data/106040/000119312512361018/d356205d10k.htm) · [Ninth Circuit opinion](https://cdn.ca9.uscourts.gov/datastore/opinions/2026/01/08/24-4470.pdf)
+
+## Market collusion and cartel pricing
+
+It’s hard to have anything positive to say in this post. The HDD manufacturing market is so consolidated nowadays - just like the memory market which is equally screwed - that it’s hard to see this as anything but mass market collusion by the HDD manufacturing cartel.
+
+Three companies is an awfully short list when you need to buy a hard drive. And with 89% of WD’s revenue coming from its cloud business in fiscal 2026, I don’t reckon those of us buying a couple of drives for a home server have much impact here. Just like with Nvidia and Micron, consumer markets just aren’t valuable enough so we have to make do with the crumbs instead.
+
+As of November 26, 2026, the 20TB is **2.2×** what I paid for the exact same SKU in 2024. It’s also $270 more than I paid for it in May 2025. And if you’re thinking you’ll just buy a smaller one, Best Buy’s 8TB Black Friday special is $299.99. That’s $37.50/TB and fifty bucks more than my 20TB cost two years ago. [Best Buy’s EasyStore listings](https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&st=easystore)
+
+The jump gets sillier when you price a whole NAS. Four of those 20TB drives would have been $999.96 at my 2024 price. This week they’d be $2,199.96. That’s another $1,200 before you’ve bought a case, a board or a single stick of RAM. And the price per *usable* terabyte only gets worse once you set aside a drive for parity.
+
+If I can wish for one thing in 2027, it would be for hardware pricing to return to reasonable levels. I fear it may take a lot longer than that, though. So making do with less is going to be the new normal for a while. And in that creative constraint, maybe we’ll have some fun along the way instead.

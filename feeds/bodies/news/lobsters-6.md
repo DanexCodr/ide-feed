@@ -1,78 +1,81 @@
-The UI *assumes* the operation will succeed and shows the result **before** it’s saved.
+As people grow older, they grow wiser, or at least they think they do. 
+Then it becomes their duty to impart their accumulated wisdom to the younger generation. 
+[Leslie Lamport](https://lamport.org) made his name in distributed systems and fault tolerance. 
+For many he is better known as the author of [LaTeX](https://www.latex-project.org/), 
+the famous macro package that makes [Donald Knuth’s](https://cs.stanford.edu/~knuth/) 
+legendary [TeX typesetting system](https://tug.org/whatis.html) usable
+for the rest of us.
+As Leslie grew older, he felt impelled to write a series 
+of fairly wacky papers with titles such as [“How to Write a Long Formula”](https://doi.org/10.1007/BF01211870). 
+Another of these papers was called [“Types Considered Harmful”](https://lamport.azurewebsites.net/tla/notes/types.tex.Z), a diatribe against types in specification languages. 
+Its title was an echo of a famous letter, 
+[“go to statement considered harmful”](https://doi.org/10.1145/362929.362947), 
+by Edsger Dijkstra. The title of that letter (chosen by the journal editor) was subsequently borrowed by many authors who were against lots of things. 
+Leslie was against types. But how did I get involved?
 
-## Immediate intent Good
+### Types considered harmful
 
-The UI never assumes; it always tells you what’s *actually* going on.
+Leslie’s thesis was that specification languages should be based on an untyped formalism (a sort of set theory) as opposed to a typed formalism. He advanced several arguments in favour: that untyped formalisms were more flexible; that typed formalisms raised numerous anomalies and issues; that what we would view as a type error in a specification would be detected anyway during verification.
 
-## Immediate intent can save lives![#](https://romshark.github.io/ux-immediate-intent/#takeaway-1)
+There was some sense in this thesis. 
+Type systems were in a state of flux in 1992 when that note was written. 
+Coq (now Rocq) had only just appeared, 
+and big changes were happening to Martin-Löf type theory.
+As for simple type theories, early implementations of HOL had been around only for a couple of years. 
+It wasn’t clear what any typed calculus could do. 
+Proof assistants did not yet support type classes. 
+John Harrison was years away from introducing his trick to get 
+[low-budget dependent types](https://www.cl.cam.ac.uk/~jrh13/papers/hol05.html),
+which works well enough to express $T^n$.
 
-Picture a cloud-based medication tracker. You take your morning pill 💊, tap **Track Pill** and close the app. That evening, you open it again, and... *didn’t I install this app to **help** me remember*?!
+On the other hand, Lamport’s note was a mess. He seemed to be unfamiliar with any actual typed formalism and devoted most of his note to knocking down straw men. 
+So when he submitted his note to [TOPLAS](https://dl.acm.org/journal/toplas) 
+for publication and it reached me to referee, my verdict was to reject. 
+The other referee, David McAllester, reached the same verdict. 
+That should’ve been that, but the editor, Andrew Appel, had other ideas.
 
-Unlike optimistic updates, immediate intent doesn’t give you a false sense of safety.
+### “Put lipstick on it”
 
-- Orders that silently went nowhere. The VA’s new health record system failed to deliver over 11,000 clinical orders and never told the clinicians who sent them. 149 patients were harmed, including a veteran at risk of suicide whose psychiatric follow-up was lost. VA OIG, 2022
-- A pump that forgot the last dose. After certain errors, the MiniMed 670G insulin pump showed 0.0 units of active insulin right after a large dose. A user who dosed again risked severe hypoglycemia. FDA recall, 2021
-- Insulin skipped without a word. A bug in the Tandem Mobi Android app could drop part of an insulin dose without a distinct alert. FDA recall, 2026
+Debate is good, he said. These ideas deserve airing, or something of that sort. But we can’t allow errors in TOPLAS. Why don’t you join with Lamport as co-authors and transform the paper into something  technically accurate but in the same spirit? I was game: I knew a fair bit about type systems and I also had my own untyped set-theoretic formalism 
+([Isabelle/ZF](https://rdcu.be/bRiRA)),
+which I was happy to promote. 
+David went along for a bit but soon dropped out. 
+He was smart.<sup>[1](https://lawrencecpaulson.github.io/2026/08/21/Lamport.html#fn:1)</sup>
 
-Okay, okay... these numbers are not empirically measured, yet I bet you will agree that software you can *trust* saves you time.
+Leslie and I worked on the paper for a good while. 
+It was a weird form of unwilling co-authorship, but somehow we managed. 
+The new paper captured the core of Leslie’s thesis while including a saner description of how types worked. 
+Along the way, I witnessed Leslie’s unrivalled TeX mastery: 
+low-level tricks that I have never encountered since.
 
-- One visible error is enough. People avoid an algorithm after seeing it make a mistake, even when it outperforms humans. Dietvorst et al., 2015
-- Seeing failures makes people verify. Operators who saw an automated aid fail checked its advice more carefully afterwards. Bahner et al., 2008
-- Checking breeds doubt. The more people re-checked, the less they trusted their own memory, even though it stayed just as accurate. van den Hout & Kindt, 2003
+### A second round of review, oh God
 
-## Don’t *pretend* to be fast. *Be* fast.[#](https://romshark.github.io/ux-immediate-intent/#takeaway-3)
+Meanwhile, Andrew Appel had stepped down as TOPLAS editor. 
+The new editor, Carl Gunter, had not been informed about the special status of this paper. 
+So when it reached him, he sent it to fresh referees. 
+This was not part of the plan. And the new referees also decided to reject the paper. 
+One of the reports was incoherent.
+It obviously had been written while its author was suffering a fit of apoplexy. 
+So then I contacted Carl and said, wait a minute, my rejection is worth nothing and this guy’s rejection is somehow valid? Plus, he’s literally insane. So the paper appeared after all, with a disclaimer expressing wishes 
+for a lively debate, etc. etc. etc. 
+I’m not sure the debate ever happened.
 
-Under about 100 ms, a response [feels instant](https://www.nngroup.com/articles/response-times-3-important-limits/), so you can even skip the pending state when the response arrives that fast. Get there for real, with a faster backend and servers close to your users.
+### In retrospect
 
-Optimistic updates hide latency. Fast infrastructure removes it. If you can’t be fast, at least be honest.
+And now we can ask how well Leslie’s thesis holds up 27 years later. It’s fair to say, not so well. Type systems have evolved considerably and they have proved their worth in numerous specification and verification tasks, some on an industrial scale:
 
-- Find where the time goes. The standard reference on profiling and tuning servers. Brendan Gregg, Systems Performance
-- Speed up the database. A slow backend is often waiting on slow queries. A free guide to indexing them. Markus Winand, Use The Index, Luke!
-- Know your numbers. How long a memory read, a disk seek or a round trip across the world takes. Latency numbers every programmer should know
-- Fix the slowest responses. When a request touches many servers, rare slow ones slow down most requests. Dean & Barroso, The Tail at Scale
-- You can’t beat the speed of light. Why distance sets a floor on latency, however fast your code is. Ilya Grigorik, High Performance Browser Networking
-- See how far away your users are. Real round-trip times between cities around the world. WonderNetwork global pings
-- Meet users at the edge. Servers near users set up connections faster, even for requests that go on to yours. Ilya Grigorik, Early Termination
-- Bring the data along. Replication and its trade-offs, for when the database has to be close too. Martin Kleppmann, Designing Data-Intensive Applications
+- the CompCert verified C compiler
+- seL4: “both the world’s most highly assured and the world’s fastest operating system kernel”
+- Amazon’s Nitro Isolation Engine
 
-## We don’t have to block interaction.[#](https://romshark.github.io/ux-immediate-intent/#takeaway-4)
+Meanwhile, little progress has been made on the issues that plague set-theoretic formalisms. 
+Without types you don’t have overloading of notation, 
+which is trivial in principle (you can just use lots of different symbols), 
+but a big deal in practice. 
+And worse, the ability to write absolutely anything is mostly an invitation to make mistakes. 
+Verification is an extremely expensive way to find such mistakes,
+and those you do not find could render your proofs worthless. 
+As far as I know, even Lamport’s own specification language (TLA+) was [eventually implemented](https://github.com/tlaplus/tlaplus) 
+with some type restrictions.
 
-There’s no need to freeze the board to remain honest: just show the intent on the card and keep the position. If it fails, return the card to its last confirmed position and explain what happened.
-
-- Cancel what’s outdated. Abort an in-flight request when the user moves the card again. MDN, AbortController
-- Ignore late answers. Why an old response can overwrite a newer one, and the simple flag that prevents it. React docs, Fetching data
-- Make retries safe. Idempotency keys, from the API that made them popular. Stripe, Designing APIs with idempotency
-- Send where, not how. “Put it 2nd in In Progress” is safe to repeat; “move it one column right” isn’t. MDN, Idempotent
-- Don’t overwrite newer changes. ETag and If-Match turn a silent clash into a clear error. MDN, HTTP conditional requests
-- Animate layout changes. The technique behind the sliding cards, fast even on slow devices. Paul Lewis, FLIP Your Animations
-- Show what’s pending. React’s useTransition gives you an isPending flag for exactly this. React docs, useTransition
-- Design the drop. Drop indicators, drag handles and keyboard alternatives. Atlassian, Pragmatic drag and drop
-- Respect reduced motion. Tone animations down for people who ask their system for less motion. MDN, prefers-reduced-motion
-
-## Queue it, but don’t be optimistic![#](https://romshark.github.io/ux-immediate-intent/#takeaway-5)
-
-It’s a common misconception that a queue makes optimistic updates honest, as in: keep retrying, and the change syncs eventually. But the queue doesn’t sync across devices. However, **combining queues and immediate intent** is actually even better.
-
-- Retries stop with the app. On the web, syncing after the page is closed needs the Background Sync API, which Safari and Firefox don’t support. MDN, Background Synchronization API
-- The system decides. iOS only promises not to run your background task too early, not when it will run. Apple, earliestBeginDate
-- On the web, the queue can be evicted. Browsers may delete a site’s stored data when space runs low, and Safari clears sites you haven’t used lately. navigator.storage.persist() asks to keep it. MDN, Storage quotas and eviction criteria
-- Show what’s not synced. Tell people what state their data is in, so switching devices holds no surprises. web.dev, Offline UX design guidelines
-- Make late syncs safe. A change that syncs hours later, or twice, must not apply twice. Stripe, Designing APIs with idempotency
-
-## Agree? Spread the word.
-
-Share this page with your team and give it a star on GitHub. Let’s build reliable software people can trust.
-
-Know a good, harmless use case for optimistic updates?  
-Let’s discuss it. I’m curious!
-
-Receiving side
-
-- Getting fewer likes than peers causes distress, especially in teens who’ve been bullied. Lee et al., 2020
-- Many people care more about who liked their post than how many did. Scissors et al., 2016
-- When a Twitter bug dropped like counts, users assumed their tweets were bad. TechCrunch, 2019
-
-Sending side
-
-- People see a like as social support, so a lost like is support your friend never got. Wohn et al., 2016
-- A like says as much about the relationship as about the post, so a missing one says something too. Hayes et al., 2016
+So, in fact, your specification language probably should be typed. But it is also still worth looking for ways to make set-theoretic notations work better.

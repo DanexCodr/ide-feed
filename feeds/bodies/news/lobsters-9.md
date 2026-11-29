@@ -1,173 +1,121 @@
-If you care about performance, you’ve probably come across [ISPC](https://ispc.github.io/), Intel’s SPMD Program Compiler, and maybe wondered how its features stack up against Odin’s, especially `#soa`. Both exist for the same reason. A CPU can work on several values at once, but only when the data is laid out for it and the code is written to use it. Where they differ is in how much they do for you.
+Implementors of cryptographic libraries face complicated trade-offs. Some of the most challenging trade-offs are between performance, security and verifiability, complexity, and cross-platform support. For example, writing in assembly is great for performance, but makes code hard to review and ensure correctness. Similarly, writing in a high level language makes it easier to avoid buffer overflows or undefined behavior, but makes it harder to ensure code is constant-time. These trade-offs, and the consequences of making poor choices around security and verifiability, are why development of cryptography libraries is so heavily discouraged. Verified Garbage is a new cryptography library we’ve developed which attempts to address these trade-offs – building on great ideas we’ve seen in other cryptography libraries.
 
-ISPC’s design rests on one question. Does this value vary across the SIMD lanes? You write your code as if for a single element, much like a GPU shading language, and answer that question for each value. Anything that differs per element is `varying`, the default, and anything shared is `uniform`. From there, the ISPC compiler does the rest for you. It runs your code across a [*gang*](https://ispc.github.io/ispc.html#basic-concepts-program-instances-and-gangs-of-program-instances) of program instances, spread over the CPU’s SIMD lanes, and quietly handles the awkward parts. When some instances take an `if` and others don’t, it masks off the ones that shouldn’t run. The size of the gang comes from the `--target` you compile for.
+The core of the Verified Garbage approach is to write everything in assembly, and then formally verify that the assembly has the properties we want (correctness, well-definedness, constant-timeness). This approach is inspired by AWS’s s2n-bignum library. Doing this at the scale of “every single algorithm, for every single ISA” is made possible through the use of LLMs, described in more detail below.
 
-Odin is plainer. `#soa` is just a data layout, and a loop over an `#soa` array is just a loop, the same as you’d write for any other array. With `-o:speed`, LLVM tries to vectorize it whenever that gives the same result. And when you want vector code of a particular width, you write it yourself. An `#simd[8]f32` is eight `f32` lanes on every target, and `core:simd` has the operations for it.
+Verified Garbage starts with writing Lean specifications for cryptographic algorithms (such as AES-GCM or X25519). We also write specifications for CPU instruction sets, modeling their instructions and behaviors. Finally, we write assembly to implement each algorithm for each architecture, and formally prove that under that ISA the assembly is equivalent to the specified algorithm and also constant time.<sup>[1](https://verified-garbage.dev/posts/announcing-verified-garbage/#fn:1)</sup> This means that we can make the assembly arbitrarily sophisticated in pursuit of performance, because the formal verification ensures that it’s safe.
 
-So ISPC is the more implicit of the two and Odin the more explicit. You’d expect that to make the Odin code longer, but it mostly doesn’t, and once or twice it’s actually shorter.
+The things that make Verified Garbage distinctive are:
 
-**Note:** All the timings in this article come from an AMD Ryzen 9 7950X (Zen 4) running Windows 11, Odin, LLVM 22, and ISPC 1.32.0. Unless a table says otherwise, each timing is 20000 passes over 4096 elements (built with `-o:speed`).
+1. The breadth of algorithms we support – we include support for every single cryptographic algorithm used by pyca/cryptography, all of them formally verified.
+2. The breadth of instruction sets we support – Verified Garbage runs on x86, x86-64, ARMv7, ARM64, PPC64le, and RISCV64.
+3. The extent to which we have been able to use this platform to ruthlessly optimize algorithms and achieve exceptional performance.
 
-## Data Layout [#](https://odin-lang.org/news/soa-and-ispc/#data-layout)
+## Benchmarks
 
-If you’ve written a structure of arrays (SoA) in ISPC, or in C, you’ve most likely done it by hand, with one array per field. In Odin you keep the struct and ask for the layout instead.
+In order to assess performance, we have a benchmark suite that measures the performance of every algorithm in Verified Garbage, and we use this both to detect regressions and to compare ourselves with other libraries. We have also built a crypto provider for rustls – a Rust TLS library – and use the rustls benchmarks to measure end-to-end performance for real applications. What follows are a set of benchmark results for a set of representative benchmarks.
 
-Both store all 1024 `x` values, then all the `y` values, then all the `z` values. In ISPC that’s three arrays with three names to keep in step. In Odin it’s one `#soa` array of `Point`s, and `pts[10]` is still a `Point`.
+Benchmarks were performed on an AMD Ryzen 9 9950X running Ubuntu 26.04 pinned to one core, as well as an Apple M1 Max, running macOS 27. The OpenSSL we’re comparing with is 4.1.0, built from source. The AWS-LC we’re comparing with is 5.12.0 as bundled in aws-lc-rs 1.19.0.
 
-You don’t lose the separate arrays either. `pts.x` is the whole `x` column, a `[1024]f32`, and `pts.x[:]` is a slice of it you can pass to anything that takes a `[]f32`. Nor are you stuck with fixed sizes. `#soa[]Point` is a slice with the same layout, `#soa[dynamic]Point` grows with `append` like any other dynamic array, and `#soa[dynamic; N]Point` has a fixed capacity of `N`, stored inline.
+All numbers are throughput relative to a 1.0 baseline for OpenSSL. Please note that the relative performance of different cryptographic libraries can vary depending on the instruction set and which extensions a given CPU supports. While we have done our best to ensure consistently good performance in Verified Garbage, the data presented here (x86-64 and ARM64, with modern extensions) does represent a target for which we have spent the most time and energy optimizing.
 
-There’s one more detail Odin takes care of. With a power-of-two length like 1024, the columns would start exactly 4 KiB apart, and memory 4 KiB apart fights over the same few slots in the L1 cache. A loop touching many columns could keep evicting its own data. So Odin staggers the columns, and the ones in `pts` start `4224` bytes apart instead of `4096`.
+### ML-KEM
 
-## Kernels [#](https://odin-lang.org/news/soa-and-ispc/#kernels)
+![ML-KEM throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-kem-ryzen-9950x.png)
 
-Most of what people write in ISPC are kernels, small pieces of work done to every element of an array. The classic one moves every particle along by its velocity.
+![ML-KEM throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-kem-m1-max.png)
 
-In ISPC, `foreach` hands each program instance its own `i`, and everything the gang shares is marked `uniform`. In Odin there’s nothing to mark. `#soa[]Particle` carries all six columns and their length in a single parameter, and `for &p in ps` is a normal loop. Each iteration only touches its own particle, so LLVM is free to vectorize it at `-o:speed`.
+### ML-DSA
 
-| Build | Particles per instruction | 20,000 passes over 4,096 particles (96 KB) | 10 passes over 8,192,000 particles (196 MB) |
-| --- | --- | --- | --- |
-| default, `x86-64-v2` (SSE4.2) | 4 | 25 ms | 63 ms |
-| `-microarch:x86-64-v3` (AVX2) | 8 | 19 ms | 59 ms |
-| `-microarch:native` on a Zen 4 (AVX-512) | 16 | 18 ms | 58 ms |
+![ML-DSA throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-dsa-ryzen-9950x.png)
 
-**Note:** You’ll notice the gains shrink as the vectors get wider. That’s because the loop does very little arithmetic for all the data it moves. Each particle means reading 24 bytes and writing 12 bytes, just for three multiplies and three adds. At 96 KiB, the columns don’t even fit in the Zen 4’s 32 KiB L1 cache. Make it 196 MiB and they have to come all the way from main memory, and then every build takes about 60 ms. At that point, the vectors spend most of their time waiting for data regardless of how wide they are.
+![ML-DSA throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-dsa-m1-max.png)
 
-## Calling Kernels From Your Program [#](https://odin-lang.org/news/soa-and-ispc/#calling-kernels-from-your-program)
+### ECDH
 
-ISPC is a separate language with its own compiler. It builds the kernel and writes a C header, and your C or C++ program calls the kernel through that header. In Odin the kernel is just part of your program, because `#soa` is part of the language itself.
+![X25519 and ECDH throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdh-ryzen-9950x.png)
 
-Your particles live in an `#soa[dynamic]` array that grows with `append`, and `ps[:]` hands them to `step` as an `#soa[]Particle`. There’s no second build step and no header to keep in sync (Odin doesn’t have headers anyway).
+![X25519 and ECDH throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdh-m1-max.png)
 
-## What If My Data Is Already in Separate Arrays? [#](https://odin-lang.org/news/soa-and-ispc/#what-if-my-data-is-already-in-separate-arrays)
+### ECDSA
 
-Maybe your data already lives in one array per field (the way an ISPC kernel expects). The built-in `soa_zip` takes separate slices and presents them as a single `#soa` slice, without copying anything.
+![ECDSA throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdsa-ryzen-9950x.png)
 
-`soa_zip` uses the shortest of the slices’ lengths, so there’s no `n` to pass and no way to run off the end of one. The loop vectorizes like `step` does. `soa_unzip` goes the other way and gives you the separate slices back.
+![ECDSA throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdsa-m1-max.png)
 
-## Converting Between AoS and SoA [#](https://odin-lang.org/news/soa-and-ispc/#converting-between-aos-and-soa)
+### RSA PKCS#1
 
-Data doesn’t always arrive in the layout you want. The usual case is an array of structs from a file or a library, when what you really want is columns.
+![RSA PKCS#1 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pkcs1-ryzen-9950x.png)
 
-In ISPC, the general way is a `foreach` that copies field by field, and every field it reads becomes a gather. The `aos_to_soa` functions avoid the gathers by using shuffles, but they only handle two to four fields of the same type, and they read or write past the end unless `n` is a multiple of the gang size.
+![RSA PKCS#1 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pkcs1-m1-max.png)
 
-In Odin you mostly just use `copy`. It works between any mix of slices and `#soa` slices, in either direction, and transposes whole blocks of elements at once where the fields allow it.
+### RSA PSS
 
-The fixed-size conversion comes for free from Odin’s [array programming](https://odin-lang.org/docs/overview/#array-programming). `[4]Point` and `#soa[4]Point` are both four elements, and converting between them only changes the layout. And if your data is already in separate arrays, `soa_zip` means you don’t have to convert at all.
+![RSA PSS throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pss-ryzen-9950x.png)
 
-## Keeping Your Own Vector Types [#](https://odin-lang.org/news/soa-and-ispc/#keeping-your-own-vector-types)
+![RSA PSS throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pss-m1-max.png)
 
-Positions and velocities read best as vectors, not as six separate fields. ISPC has a short vector type for this, `float<3>`, and `soa<8>` quietly splits such a field into blocks of `x`, `y`, and `z`. Odin’s `#soa_split` does the same, but only when you ask for it.
+### AES-128-GCM
 
-`bs[i].pos` is still a `[3]f32` you can do mathematics on, `bs.pos.x` is a `[]f32` column, and the loop vectorizes just like `step`.
+![AES-128-GCM throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/aes-128-gcm-ryzen-9950x.png)
 
-Written out as plain structs, the two layouts look like this.
+![AES-128-GCM throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/aes-128-gcm-m1-max.png)
 
-You might have noticed that `soa<8>` makes two decisions at once. Every vector field gets split and the blocks are eight elements long. Odin keeps those separate concepts which is in keeping with its general preference for orthogonal features. `#soa` turns each field into a column, whatever the field’s type, so a `[3]f32` field gets a column of `[3]f32`s. `#soa_split` splits an array or struct field into columns of its own, and the two compose. You can split the fields you work on lane by lane and keep whole the ones you always read whole.
+### ChaCha20Poly1305
 
-The block size is the other half, and in ISPC it’s tied to the gang size. Compile for a gang of 4 or 16 and ISPC warns that the `soa<8>` blocks no longer match, then falls back to gathers and scatters. Odin’s `#soa` stores whole columns rather than fixed-size blocks, so a loop over them works at any vector width.
+![ChaCha20-Poly1305 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/chacha20-poly1305-ryzen-9950x.png)
 
-## Branches and Masking [#](https://odin-lang.org/news/soa-and-ispc/#branches-and-masking)
+![ChaCha20-Poly1305 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/chacha20-poly1305-m1-max.png)
 
-In ISPC, an `if` inside a `foreach` is masked for you. Every program instance evaluates the condition, and the body runs with the others switched off. In Odin, an `if` is just an `if`, which means it actually branches.
+### SHA256
 
-To vectorize it, LLVM needs masked stores, instructions that write only the lanes where the condition holds. SSE, the default, doesn’t have them, so the loop stays scalar. AVX2 does, and AVX-512 can mask nearly any instruction.
+![SHA-256 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/sha256-ryzen-9950x.png)
 
-If you want vector code on every target, you have to say so. Either write the update without the branch, or write the vector code yourself in packets of eight particles.
+![SHA-256 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/sha256-m1-max.png)
 
-The `blocks` slice in the packet version has the same layout as ISPC’s `soa<8>`.
+### HMAC-SHA256
 
-```odin
-// the same layout as ISPC's soa<8>:
-// 8 x, 8 vx, 8 life, then the next block
-blocks: []#soa[8]P
+![HMAC-SHA-256 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/hmac-sha256-ryzen-9950x.png)
 
-// element i is at position i%8 in block i/8
-x := blocks[i/8][i%8].x
-```
+![HMAC-SHA-256 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/hmac-sha256-m1-max.png)
 
-| Form | Default | `-microarch:x86-64-v3` | `-microarch:native`, Zen 4 |
-| --- | --- | --- | --- |
-| `if` | not vectorized, 60 ms | 8 lanes, masked stores, 92 ms | 16 lanes, masked, 20 ms |
-| Without the branch | 4 lanes, 30 ms | 8 lanes, 19 ms | 16 lanes, 20 ms |
-| Packets | 8 lanes, in two halves | 8 lanes | 8 lanes |
+### Rustls TLS 1.3 handshakes (baseline is AWS-LC, not OpenSSL)
 
-The branch-free version writes every element, alive or not. Apart from an infinite or NaN velocity, or the sign of a zero, it gives the same answer as the `if`, and it vectorizes everywhere. Masked stores aren’t free either. On our Zen 4, the AVX2 version of the `if` is actually slower than the scalar one. Vector code isn’t faster just because it’s vector code, so profile it before you assume it helped.
+![rustls TLS 1.3 handshake throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-handshake-ryzen-9950x.png)
 
-## Summing an Array [#](https://odin-lang.org/news/soa-and-ispc/#summing-an-array)
+![rustls TLS 1.3 handshake throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-handshake-m1-max.png)
 
-Adding up an array sounds like the easiest loop there is, but it shows quite clearly how each language treats floating point.
+### Rustls TLS 1.3 bulk data (baseline is AWS-LC, not OpenSSL)
 
-The plain `for v in x { sum += v }` isn’t vectorized in Odin, because floating-point addition isn’t associative. Split a sum into partial sums and the result can change, and Odin won’t change your result behind your back. (Integer sums don’t have that problem, and they are vectorized.) Writing the partial sums yourself brings the loop from 50 ms down to 7 ms. The price is a three-line tail for the leftover elements, which ISPC’s `foreach` handles for you.
+![rustls TLS 1.3 bulk data throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-bulk-ryzen-9950x.png)
 
-**Note:** ISPC’s version needs no tail, but its result depends on the gang size. Summing `1e8` and 1,002 ones gives 100,000,752 with a gang of 4, 100,000,880 with 8, and 100,000,944 with 16.
+![rustls TLS 1.3 bulk data throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-bulk-m1-max.png)
 
-## Lookups [#](https://odin-lang.org/news/soa-and-ispc/#lookups)
+## Conclusion
 
-Reading a table through an array of indices is common enough. In vector code that’s a *gather*, one load per lane, each from its own address.
+We accomplish all of this through the use of LLMs. Given our formal verification scaffolding, we can let LLMs run wild, implementing sophisticated optimizations, with complete confidence in the correctness of the assembly.
 
-ISPC gathers on any target that has a gather instruction. It’s allowed to assume `out` doesn’t overlap `table`, because `foreach` iterations must not depend on each other. An Odin loop runs in order, and as far as LLVM knows, `out` might overlap `table`, so it keeps the loop scalar until you say otherwise with `#no_alias`. Even then it only gathers where gathers are fast, which means `-microarch:skylake` or a Zen 4 with `-microarch:native`, but not the generic `x86-64-v3`.
+That said, the correctness of the library depends on the correctness of the specifications we have for cryptographic algorithms and ISAs. Unlike the assembly and proofs, which are formally verified and thus do not require review, these specifications form our trusted computing base and must be hand-reviewed to establish correctness. Our specifications were also written by LLMs, and then reviewed by humans. This project represents two independent observations: 1) that *given* a TCB, LLMs are incredibly effective at hill-climbing improving performance and then formally verifying the validity of those optimizations, 2) that we’re able to build that TCB and then turn it into a useful library.
 
-**Note:** At the time of writing, `#no_alias` only goes on pointer parameters, which is why this version takes multi-pointers and a length, just like the ISPC one.
+We know that many are likely to be skeptical of a new cryptography library – perhaps particularly one whose development involved heavy use of LLMs. As long-time maintainers of widely-used cryptographic libraries, this library reflects our best ideas for how to build a trustworthy cryptography library. That said, this is a new library, and it is ultimately an experiment in whether this approach is an effective one, and it will benefit from time and feedback.
 
-## Stopping Early [#](https://odin-lang.org/news/soa-and-ispc/#stopping-early)
+If you find Verified Garbage interesting, we have packaged it as a Rust library, which you can find on [https://crates.io/crates/verified-garbage](https://crates.io/crates/verified-garbage) (`cargo add verified-garbage`). We’ve also built a rustls provider ([https://crates.io/crates/rustls-verified-garbage](https://crates.io/crates/rustls-verified-garbage)), which lets you use Verified Garbage’s crypto in TLS.
 
-Once you’ve found the first dead particle, there’s no point looking at the rest. ISPC won’t let you `break` or `return` inside a `foreach`, so you step through the array a gang at a time yourself.
+Finally, this library would not exist without innumerable sources of inspiration. In particular we want to recognize, AWS’s s2n-bignum, Joe Birr-Pixton’s graviola, Bobby Powers, and the many people we’ve spoken to about ideas like these over the years at events like Real World Crypto and the High Assurance Cryptography Software Workshop (HACS).
 
-In Odin the search is just a loop, and `return` works the way you’d expect. LLVM won’t vectorize a loop like this, though. When the search matters, you can write the packet version instead, and it’s no longer than ISPC’s.
+## What’s next?
 
-`simd.extract_msbs` turns the comparison into a `bit_set` of dead lanes, and looping over it hands you the lowest one first. When nothing is dead, both versions scan every particle, and the packets take 7.4 ms against 23 ms for the plain loop.
+First, we plan to continue to obsessively optimize. There are a lot of algorithms, and a lot of architectures, and our goal is to have the fastest implementation possible for every single one of them on every single CPU.
 
-## Array Compaction [#](https://odin-lang.org/news/soa-and-ispc/#array-compaction)
+Second, we want to find ways to bolster trust in our TCB. We’re interested in a number of possible approaches to do this, including potentially replacing our LLM authored specifications with community maintained, human authored, specifications for cryptographic algorithms.
 
-Sometimes you only want the elements that pass a test, packed next to each other. Here that’s the indices of every particle that’s still alive. ISPC has a function for exactly this, `packed_store_active`, which writes the values of the active program instances next to each other and tells you how many it wrote.
+But most importantly, we’re interested in hearing from potential users on what would make this library valuable for them? What would it take for you to use this?
 
-The ISPC version updates a `uniform` inside an `if` the instances can disagree on. That’s only safe because `packed_store_active` returns the count for the whole gang. In general, a `uniform` changed like that ends up depending on whether any instance took the branch. The Odin loop has no such catch, but it’s scalar. Its packet version uses `simd.masked_compress_store`, which is the same operation as `packed_store_active`.
+## Frequently Asked Questions
 
-```odin
-alive_ids :: proc(blocks: []#soa[8]P, ids: []i32) -> (n: int) {
-	for &b, k in blocks {
-		life  := simd.from_array(b.life)
-		alive := simd.lanes_gt(life, 0)
-		lanes := simd.indices(#simd[8]i32) + i32(8*k)
-		simd.masked_compress_store(&ids[n], lanes, alive)
-		n += card(simd.extract_msbs(alive))
-	}
-	return
-}
-```
+Q. What’s with the name?  
 
-Here are the timings with half the particles alive at random.
+A. It’s an ironic take on the classic Charles Babbage quip, “On two occasions I have been asked, ‘Pray, Mr. Babbage, if you put into the machine wrong figures, will the right answers come out?’ I am not able rightly to apprehend the kind of confusion of ideas that could provoke such a question.”, better known as “garbage in, garbage out”, crossed with the reality that many would consider this library to be slop.
 
-| Build | Plain loop | Packets |
-| --- | --- | --- |
-| Default | 58 ms | 44 ms |
-| `-microarch:x86-64-v3` | 58 ms | 42 ms |
-| `-microarch:native`, Zen 4 | 58 ms | 128 ms |
+Q. You both maintain the pyca/cryptography library, do you plan to replace its use of OpenSSL?  
 
-The packets win right up until AVX-512. There the compress becomes `vpcompressd` to memory, which the Zen 4 runs slowly, and the plain loop comes out ahead.
-
-## Choosing the Width [#](https://odin-lang.org/news/soa-and-ispc/#choosing-the-width)
-
-Most of the examples so far have taken their vector width from the build, but sometimes you want a say in it. ISPC picks the gang size once per compile, from `--target`, though it can also build one file for several targets and pick between them at run time. Odin lets you choose at whatever level you need. `-microarch` sets it for the whole program, a type like `#simd[8]f32` fixes it for one value, and `@(enable_target_feature)` sets it for a single procedure, with a dispatch you write yourself.
-
-The `#force_inline` at the call compiles `step`’s loop a second time, inside `step_avx2`, where LLVM vectorizes it with AVX2’s 8 lanes. `step_any` checks the CPU and runs whichever version it supports. In a default build that takes 19.5 ms against 25 ms for plain `step`, and the rest of the program keeps the default target.
-
-## Dependent Iterations [#](https://odin-lang.org/news/soa-and-ispc/#dependent-iterations)
-
-Not every loop can run in any order. In a running total, each step adds the element the previous step has just updated.
-
-ISPC’s `foreach` is free to run its iterations in any order, and the ISPC User’s Guide calls a dependence like this undefined behaviour. The compiler won’t stop you writing one, though. It’s up to you to spot it and use a serial `for` instead. Odin only has one kind of loop, and it always runs in order. LLVM vectorizes it only when that gives the same answer, and this one stays scalar.
-
-A running total can still be vectorized, as a scan. Each block of eight adds up its own lanes in three shifted steps, plus the total carried over from the block before. ISPC has `exclusive_scan_add` for the part within a block, and Odin has `simd.scan_add`.
-
-Both add the numbers in a different order from the plain loop, and for floats that can change the last bits of the result. On our Zen 4 the Odin scan takes 18 ms where the plain loop takes 56 ms, and it stays well ahead with `-microarch:x86-64-v3` and `-microarch:native`. The carry stays a vector, with its last lane copied across by a shuffle. Carried as a plain `f32` instead, the loop is slower than the scalar one with `-microarch:native`.
-
-## Conclusion [#](https://odin-lang.org/news/soa-and-ispc/#conclusion)
-
-ISPC is a domain-specific language for kernels. You write the code for one program instance and say which values vary across the lanes, and the compiler takes it from there. It runs the code across the gang and masks whatever the instances disagree on. Odin is a general-purpose language. `#soa` gives you the layout, a loop stays a loop, and you pick the vector width when it matters.
-
-ISPC does a lot for you implicitly. It masks every branch on every target, handles the last partial gang, comes with cross-lane helpers such as `foreach_unique` and scans for `and` and `or`, builds for several targets at once, and spreads work over the cores with `launch`. Odin can do all of this too, but you write it yourself, using a branch-free form or packets instead of masking, a tail loop, `core:simd` for the cross-lane work, `@(enable_target_feature)` for dispatch, and `core:thread` for the cores.
-
-The cost of all that help is that the target decides more than you’d think. The gang size changes the performance, `soa<8>` blocks that stop matching fall back to gathers, and a floating-point sum can come out differently depending on what you compiled for. In Odin, loops run in order, vectorizing never changes your result, and the width you write is the width you get. The kernel lives in the same program as everything else, and bounds checks and zeroed variables are on by default. The flip side is that you sometimes have to make the call yourself, and on the Zen 4, masked and compress stores helped on some builds and hurt on others.
-
-The one thing Odin can’t match is GPUs. ISPC also compiles for Intel’s GPUs, and Odin doesn’t target GPUs at all. Personally, I think shader languages need to be different anyway. The architecture is different, and trying to merge the languages before merging the computational models is not a good idea, at least not yet.
+A. Not at the moment. But it’s certainly a question that’s on our minds. Before we’d consider it, we have a lot of work to do – both technical and social – to ensure that a transition like that would be seamless for users. It’s not a step we’d take lightly, and if we do get to that point where we’re ready to consider it, you’ll hear about it.
