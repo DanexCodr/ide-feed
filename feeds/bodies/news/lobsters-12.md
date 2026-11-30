@@ -1,61 +1,123 @@
-After Automattic's confirmation that they would switch their `.vibe` application to the replacement string of `.php`<sup>1</sup>, ICANN has started to publish various objections on the Application Comment Forum (ACF) section of their new gTLD program site<sup>2</sup>. They mostly relate to the confusion and security risk posed by a common filetype (especially in web development) becoming a TLD, similar to the outcry over Google's application for `.zip` (which was eventually successfully delegated). The other common theme is the objection to a private company effectively trying to claim what is an open-source project.
+This weekend, while working on a re-design of tldraw's overlays, I found myself reviewing the geometries that we use for our selection box. When a user has one or more shapes selected, we display an interactive overlay that allows the user to transform their selection: a drag inside the box will translate the selection; a drag on the edges will resize along that axis; a drag from the corner will resize along both axes; and a drag from further out on the corners will rotate the selection.
 
-The first is by PHP developer Larry Garfield who accused the WordPress parent of "Inappropriate Squatting":<sup>3</sup>
+Like many features in tldraw, my design here was meant to follow the conventions of design tools. This meant a broad survey of other applications, both new and old, reconciling differences between them, and picking a design that I felt best served the user while remaining conventional.
 
-> PHP is a widely used programming language. It is managed by the PHP project, an informal project at [www.php.net](http://www.php.net). It is also supported by The PHP Foundation, a non-profit organization managed through OpenCollective.
+With the selection box, I remember being surprised by how much variation I found between tools. Some apps let me resize from edges, some didn't. The rotation corners were less common than I thought, perhaps because they're less discoverable than a rotation handle. Even the interactions, like flipping from a right edge side across the left edge, were only variously supported or weirdly divergent.
 
-> No one organization, company, or person owns or controls PHP. Authority within the PHP language and ecosystem is deliberately diffuse.
+One of the most interesting questions was: where are the different hover areas? If a user could drag both the edges and the corners, how did those two hit areas fit together? Where was the rotation area? Every app I tried seemed to do things in a slightly different way. Working on my design in 2021, I struggled to find the patterns. Because there was no way to *see* the hit areas, my investigations were limited to moving my mouse around very carefully and seeing where the cursor changed.
 
-> Automattic, the company that has attempted to register .php as a TLD, is the owner/author of the WordPress blogging software. WordPress is itself written in PHP and Javascript. However, Automattic has no ownership or control over the PHP language itself. In fact, Automattic and its employees are conspicuously absent from contribution to the PHP project itself, aside from in recent years becoming a large passive donor to The PHP Foundation.
+Coming back to the issue five years later, I decided to find out for sure.
 
-> For Automattic, or any other company that operates in the PHP space, to try and lay claim to .php as a TLD is grossly inappropriate. There are dozens of other companies, projects, and interested parties that have just as much if not more claim to the name. PHP is a far larger ecosystem than just Automattic.
+To do this, I fired up Claude Code and put together a Hammerspoon script that would move my mouse in a 50x50 grid, keep track of what the cursor was at every position, and then generate a PNG of the result.
 
-> It would be equivalent to Microsoft registering .rust (they use a lot of Rust now, but did not originate the language), or Hashicorp registering .golang, or IBM registering .java. None of those would be reasonable or appropriate, and neither is any one organization owning .php.
+And here are the results:
 
-> One company owning .php would be significantly harmful to the PHP ecosystem, as it would give control over a significant branding and marketing channel to one company that is not engaged in the ecosystem, leading to market confusion and an easily exploitable way for that company to claim more authority and ownership than it actually has.
+### tldraw
 
-> The only organization that has any legitimate claim to register .php would be The PHP Foundation, but they have made no such attempt.
+As a baseline of correctness and perfection, here are tldraw's own hit areas looks. The resize corner area is a square slightly offset from the box geometry's corner, with an area slightly bigger than the edges. The rotate area is also a square with its inside corner at the geometry corner.
 
-> The application for .php should be rejected outright as inappropriate "domain squatting." Its approval would be detrimental to a major software ecosystem, and establish a dangerous precedent for one company claiming an entire ecosystem's name without cause.
+![A visualization of selection hover areas for tldraw](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2Fb5a3a8addc94f9a05f780bfddc95fb81f8033762-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
 
-WordPress contributor Jamie VanRaalte objected on the grounds of "Part of a pattern - .php should not go to one company" and also said the `.wordpress` application was a similarly inappropriate power grab of another open-source project:<sup>4</sup>
+### Figma
 
-> I agree with the comments already made here about .php. [I've been building commercial software in PHP for X years.] PHP is run by the PHP project and supported by The PHP Foundation, and no company owns it.
+In Figma, the edges are bigger, the rotate area a circle that shares the outer edges with the edge hit areas, but is smaller than the edges. The rotate area is an arc segment that wraps around the corner. The yellow area is the corner radius control.
 
-> I want to add one thing that's easy to miss when this application is looked at on its own. Knock Knock WHOIS There, LLC is a subsidiary of Automattic, and it has also applied for .wordpress. WordPress is an open source project too, and its trademark is held by the WordPress Foundation, not Automattic. So this is one company applying for the names of two open source ecosystems that it takes part in but does not govern.
+![A visualization of selection hover areas for Figma](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F0c75b798e8eb7b320e004985356ad2d483656891-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
 
-> Automattic does use PHP heavily, but so do millions of other developers and companies. Using a language doesn't give a company any claim to its name. If .php goes to Automattic, it would decide who can register under the name of a language that belongs to everyone who uses it.
+### Sketch
 
-> If .php should exist at all, it should be held by The PHP Foundation or another neutral body accountable to the PHP community. This application, and the one for .wordpress, should both be rejected.
+Sketch uses a similar wrapping corner radius, though it is a square centered on the corner control. Its edges are smaller, with a slightly larger corner area, similar to tldraw's.
 
-Web developer Ryan Maietta highlighted the "File Extension Confusion and Security Risks" of using an established filetype as a TLD and the risk of people confusing websites using this domain as being officially endorsed by the PHP project:<sup>5</sup>
+![A visualization of selection hover areas for Sketch](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2Ffeacae686ec23c32344f68b30604731e5fbe5f75-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
 
-> I oppose the proposed .php top-level domain because .php already has a widely recognized meaning as the extension for PHP files.
+### Paper
 
-> I work in web development and sometimes use the open-source WordPress software. The .php extension appears throughout websites, source code, documentation, development tools and technical discussions. If .php becomes a top-level domain, the same text could identify either a PHP file or a registered domain name.
+Paper's results were unusual: it looks like the app uses a square rotation handle, pinned to the inside corner of its edges, with a "teardrop" shaped resize handle formed of a circle and square.
 
-> For example, wp-login.php is the standard WordPress login script. If .php is approved and the name is available for registration, wp-login.php could also be a domain owned by someone with no connection to WordPress. A link shared in a message or technical discussion could appear familiar while sending someone to an unrelated website. Software that automatically turns text into links could make this confusion worse.
+![A visualization of selection hover areas for Paper](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F9beed6098c5a3221f1d9016c53b59610d39980f3-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
 
-> The concern extends beyond WordPress. Someone could register domains that resemble PHP scripts or development resources and use them for phishing or impersonation. People may also mistake a .php website for an official resource endorsed by the PHP project. These risks are another reason I oppose the application.
+### Framer
 
-> The applicant is an Automattic company. Automattic has a significant role in the WordPress ecosystem, but PHP is an independent, open-source language used by developers and organizations around the world. The interests of the broader PHP community deserve consideration.
+Framer sadly must lose a point due to its right edge overlapping slightly the top edge. The corner resize area is a circle centered on the corner of the shape geometry with the same radius as the edges, and a healthy rotate area aligned to the inside of the edges.
 
-> I ask ICANN to reject this application. The security risks are my most important concern, and my opposition goes beyond them. I do not believe a single private company should control a top-level domain so closely associated with a language it does not own.
+![A visualization of selection hover areas for Framer](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F60e07f688f88cc73e670acde758a7c7e4fd2eea7-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
 
-Forensic analyst Herbert Bärschneider also objected simply on the grounds of confusing the TLD with the filetype:<sup>6</sup>
+### Excalidraw
 
-> When computer users browse the internet, they have to work with URLs. Such URLS can be complex and even appear cryptic to users.
+A beacon of rationality, Excalidraw uses the same size used for edges and corner. No rotation handle here, as the app uses a rotation knob instead. The yellow area here shows a resize cursor. Most applications surveyed here don't show this until the user starts a click, or long press in tldraw's case.
 
-> Users often tend to identify patterns and attach trust to those patterns - e. g. websites starting with "https" and "[www](http://www).".
+![A visualization of selection hover areas for Excalidraw](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F409990ae7e3f0a5b8c8f9f867368b8fde370078e-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
 
-> The long use of PHP as a way of creating websites will have lead to patterns which point towards "legitimate websites end with .php". By creating a TLD "php", this will lead to confusion. This confusion can be abused - allowing malicious third-parties to use the inherent trust in php Pages with .php domains.
+### Pencil
 
-> As security community, we should shield computer users from such abuse potential by not creating TLDs that mimik well-established meanings on the web.
+A new entrant to the design tools space, Pencil also uses the same size for both its corner and edge areas, with an offset square rotation area centered on the geometry corner and clipped from the internal space of the geometry. Similar to Sketch but without the slightly more narrow edges.
 
-And finally, the ICANN-affiliated Mark William Datysgeld described `.php` as being "Not viable from a technical perspective"<sup>7</sup> highlighting that he has already had issues creating the page for it on the PHP-based ICANN Wiki site, causing it to return a 404 error response<sup>8</sup>:
+![A visualization of selection hover areas for Pencil](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2Fcd22069ae315f41289f2bd13eb2c511d4e6def65-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
 
-> .php" is the standard file extension for PHP, one of the most widely deployed Web languages. Software commonly treats any string ending in ".php" as a script or file path. Delegating .php as a gTLD would make every second-level registration, such as "index.php", both a valid domain name and a valid filename.
+### Mural
 
-> This collision is already causing failures as-is. When creating the ICANNWiki article for this gTLD application, the entry was created in the database and appears in search, but it cannot be resolved and returns "Page not found", so even documenting this application will require a technical workaround. I expect the same class of failure in any system that routes or parses ".php" strings, which is to say, many of the Web's systems.
+Similar to Excalidraw, Mural also uses the same size for both its corner and edge areas, though with more generous spacing overall, and a healthy offset for its rotation area.
 
-> I ask evaluators to consider this in the Safeguard Assessment and to put the following question to the applicant: what measures does it propose to address collisions between .php domain names and PHP file paths in software that routes or parses them? Given the scope of the issue, I also ask evaluators to recommend that this application not proceed.
+![A visualization of selection hover areas for Mural](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2Fd9e101192ae187a9a161f2aac97f68dce9493090-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+### Canva
+
+Canva also uses the same size for its corner and edge areas, though Canva's outside corner is rounded off. Fantastic! It uses a separate knob for rotation, so no area for rotation here.
+
+![A visualization of selection hover areas for Canva](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2Ff366c1e914edad035f5945c4493c86d68514a7db-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+### Miro
+
+Miro's hover areas are in a poor state, with a corner area smaller than its edges as well as edges that overlap. It also uses a rotation knob so no rotation area here either.
+
+![A visualization of selection hover areas for Miro](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F82ea616bf4e0d1bc479e5322c4e48078c2b0e069-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+### Spline (3D)
+
+Spline is an interesting case because it actually appears twice on this list. These are the areas for its 3D app's corner and edge areas. Rotation is handled with a widget. The app gets extra credit because it handles edge and corner resizing in three dimensions quite reliably.
+
+![A visualization of selection hover areas for Spline](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F8f77c7d5500433a80ba7b10a2844bf0ff15aea3a-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+### Spline (2D / Hana)
+
+Spline's *other *editor is their 2D application, Hana, that has my personal favorite in niche designs for hover areas. Its edges are tapered! Its corner is a circle, centered on the corner of the selection geometry, with a second circle for rotation aligned to the inside corner. How strange!
+
+![A visualization of selection hover areas for Hana](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F623f28aa013d7f64819573c020726032d58e0aef-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+### Draw.io
+
+With no edges, Draw.io's only claim to fame on this list is that its rotation area is placed *in front of* its corner resize area.
+
+![A visualization of selection hover areas for Draw.io](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F0e7783afd57363b1a27ff41b75704c09704d23a6-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+### Adobe Illustrator
+
+This unusual result from Adobe Illustrator is quite interesting. Illustrator has separate interaction controls for its edges, which do not include a change in cursor, and which take precedence over the corner resize and rotate controls. These are centered on the outside of the selection geometry.
+
+![A visualization of selection hover areas for Adobe Illustrator](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F90901d9a75d1c9a68cdf7d03badd1662114a3f59-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+### MSPaint
+
+Well, at least [JSPaint](https://jspaint.app/). What is lost from edge resizing is made up for by a big honking corner resize.
+
+![A visualization of selection hover areas for MSPaint](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F87cfe3191b023d04048e2ac85e593604c02a3b8a-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+### Rive
+
+Finally, the most unusual of the group belongs to Rive, an animation tool whose selection box features large edges, a very large corner rotation, and a bizarre arc for rotation that to my practiced eyes appears to be rotated by degrees, rather than radians, or perhaps a misplaced decimal. -4.5° rather than -45°?
+
+![A visualization of selection hover areas for Rive](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F1d47171def8d205fbd98b80137a4a6ce1037fb5d-400x400.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+## Conclusion
+
+What a lovely collection of hover areas, and so diverse as well.
+
+![A collection of all of the results in a single image.](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2Ff0f1c872a25874e38b4c90cb5b73a53ef0ca456b-2000x1200.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+Upon reflection, maybe I shouldn't have been so surprised: every time I've done these deep explorations of application features, I've found the canvas to be filled with slight variations and interpretations of the conventions of canvas software. There are just so many.
+
+In any case, I might tweak tldraw's resize areas to be even more general and rational in design. While there are many ways to do this design, at least all of the downstream applications that use the tldraw SDK will benefit from having consistency among their hover areas. If we do our jobs right, and those designs diffuse via the SDK to thousands of dependent apps, then perhaps we'll define the next conventions. I hope we get it right!
+
+![](https://tldraw.dev/_next/image?url=https%3A%2F%2Fcdn.sanity.io%2Fimages%2Fij3ytvrl%2Fproduction%2F406519428c6a641d402a6c2eaee7066fc7597572-835x411.png%3Fw%3D1600%26fit%3Dmax&w=3840&q=75)
+
+After I [posted about this on Twitter/X](https://x.com/steveruizok/status/2041118812926308568), Egor Chistyakov pointed out another article on the same topic by the team at Bjango. If you need even more design tool area discourse, check it out [here](https://bjango.com/articles/designtoolcanvashandles/). If you would like to read more like this about tldraw, you're on the right blog! [Follow me](https://x.com/steveruizok) on Twitter/X at steveruizok and follow [tldraw](https://x.com/tldraw), too.

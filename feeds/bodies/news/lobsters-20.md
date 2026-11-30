@@ -1,50 +1,129 @@
-Welcome! This tutorial shows you how to write a small drawing app in Rust, in the spirit of Paint. We open a window, draw rectangles, circles and lines with the mouse, move them around, pick a color, and export the drawing as an image.
+In the field of formal semantics for natural languages,
+there is a problem of so-called
+[“donkey sentences”](https://en.wikipedia.org/wiki/Donkey_sentence).
+Consider how you might translate this sentence into formal logic:
 
-We start from an empty `cargo new`. By the end, you have about 800 lines of Rust spread over fifteen or so files, with a single dependency: [minifb](https://crates.io/crates/minifb), which opens the window and gives us the keyboard and the mouse. Everything else we write ourselves: filling pixels, drawing a line, checking whether the mouse is on a circle, converting an HSV color to RGB.
+Intuitively, I would reach for something like:
 
-The tutorial is split into 12 chapters. Each one ends with a program that compiles and does something you can see, even if at first it's just an image file with a red square in it.
+It is tempting to write
 
-## Why this tutorial[#](https://www.buildyourownpaint.com/en#why-this-tutorial)
+but this is meaningless formally, because the variable ddd is not in scope in RIDES(f,d)\text{RIDES}(f, d)RIDES(f,d).
+We need to pull the quantifier out so it scopes over the whole implication.
+Knowing that →→→ is contravariant in its left argument,
+we might also intuit that the quantifier must be changed from existential to universal:
 
-I'm a developer and I've been doing data science for several years. But in my free time, I've always been drawn to low-level things: bare metal, and how a computer works at the very bottom of the stack.
+So the problem, in short, is:
+how do we assign meaning to the noun phrase “a donkey” in isolation,
+if it needs to introduce a quantifier whose scope isn’t semantically limited
+to the noun phrase itself?
 
-I wrote this tutorial with someone in mind who is starting out, or simply curious, and who wonders how a program ends up showing something on the screen. It covers the basics of rasterization, that is, how a rectangle or a circle turns into pixels, starting from nothing and in small pieces you can understand one at a time.
+With the disclaimer I don’t have formal training in linguistics,
+and this might not be a new idea,
+some of the existing approaches to this problem bear striking resemblance to how
+[Rossberg, Russo, and Dreyer (2010)](https://people.mpi-sws.org/~rossberg/f-ing/)
+describe the “F-ing” semantics of ML modules.
 
-That's mostly what I'd like to show: by moving forward step by step, in a language close to the machine, you end up with something that works and that you wrote entirely yourself. It takes time, but there's nothing magic about it. If this tutorial takes away a bit of that mystery and makes a few beginners want to look further down, it will have done its job.
+In the linguistics world, we have
+[discourse representation theory](https://plato.stanford.edu/entries/discourse-representation-theory/).
+Emphasis mine:
 
-## Who it's for[#](https://www.buildyourownpaint.com/en#who-its-for)
+> A discourse representation structure (DRS) is a mental representation
+> built up by the hearer as the discourse unfolds.
+> A DRS consists of two parts: a universe of so-called “discourse referents”,
+> which represent the objects under discussion,
+> and a set of DRS-conditions which encode the information
+> that has accumulated on these discourse referents.
+>
+> An indefinite like “a donkey” is treated not as a quantifier
+> but simply as device for introducing a discourse referent and one or more conditions;
+> on the DRT account, **indefinites have no quantifying force of their own.
+> What quantifying force they seem to have is not theirs,
+> but derives from the environment in which they occur.**
 
-This tutorial is a way to learn Rust by building something. I assume you've read the first chapters of the [Rust Book](https://doc.rust-lang.org/book/) (variables, functions, `if`, loops) but haven't written a real program with it yet. The heavier concepts, like enums, traits, borrowing, modules or error handling, come along chapter by chapter, when we need them.
+If we replace *discourse referents* ↦ *declared type variables* and *conditions* ↦ *declared bindings* (propositions are types!),
+this is identical to the notion of a translucent abstract type in the ML modules world.
+To quote [my previous post on this subject](https://pithlessly.github.io/1ml-intro#abstracted-types):
 
-You don't need to know anything about graphics. As for math, you need Pythagoras for circles and a projection to tell whether the mouse is on a line. I explain it when we get there.
+> A better mental model of an abstracted type is something like (α:κ‾.Σ)(\overline{α : κ}. Σ)(α:κ.Σ) —
+> a large type expression that has a number of free variables,
+> and is equipped with a description of those variables…
+> but **does not prescribe an interpretation for the variables,
+> allowing them to later become existentially quantified, universally quantified, or substituted with concrete types**.
 
-Each chapter has boxes that explain why Rust does things the way it does. If you already know, skip them. Same for the exercises at the end of each chapter: they're there if you want practice, but nothing that follows depends on them.
+We can even pick out exactly the rule in *F-ing Modules*
+that would handle our original example (heavily simplified):
 
-I'd still recommend typing the code rather than copy-pasting it. It's slower, but typing is how you make mistakes, and fixing them is how you end up understanding what the compiler is trying to tell you.
+S1⇝α‾.Σα‾⊢S2⇝ΞS1→S2⇝∀α‾.(Σ→Ξ)S-funct
+\gdef \rule#1#2#3 {
+  \frac{#2}{#3} \quad \text{\htmlClass{smallcaps}{#1}}
+}
+\newcommand \bblue[1] { \colorbox{ccccff}{$#1$} }
+\newcommand \bgreen[1] { \colorbox{ccffcc}{$#1$} }
+\gdef \aa {\overline{α}}
+\rule{S-funct}{
+    \bblue{S_1} \leadsto \bgreen{\aa. Σ}
+    \qquad \qquad
+    \bgreen{\aa} ⊢ \bblue{S_2} \leadsto \bgreen{Ξ}
+}{
+    \bblue{S_1 → S_2} \leadsto \bgreen{∀ \aa. (Σ → Ξ)}
+}
+S1​→S2​​⇝∀α.(Σ→Ξ)​S1​​⇝α.Σ​α​⊢S2​​⇝Ξ​​S-funct
 
-## What it isn't[#](https://www.buildyourownpaint.com/en#what-it-isnt)
+We can think of the rule as being applied to the sentence as follows:
 
-Let's be upfront: at the end, you won't have GIMP. There's no brush, no layers, no undo. And technically, our app isn't even really a Paint. Paint paints pixels that can't be moved once they're down, whereas we keep a list of shapes that can be selected and moved. We come back to this in chapter 11, and the [Going further](https://www.buildyourownpaint.com/en/further) page has ideas for adding a brush, a paint bucket or undo.
+farmer … owns a donkey⇝f∈Farmer,d∈Donkey. OWNS(f,d)f∈Farmer,d∈Donkey⊢farmer … rides it⇝RIDES(f,d)Any farmer who owns a donkey rides it⇝∀f∈Farmer,d∈Donkey. (OWNS(f,d)→RIDES(f,d))
+\gdef \farmer { \textbf{Farmer} }
+\gdef \donkey { \textbf{Donkey} }
+\newcommand \bblue[1] { \colorbox{ccccff}{#1} }
+\newcommand \bgreen[1] { \colorbox{ccffcc}{$#1$} }
+\frac{
+    \begin{align*}
+    & \bblue{farmer … owns a donkey} \leadsto
+    \bgreen{f ∈ \farmer, d ∈ \donkey. \space \text{OWNS}(f, d)}
+    \\
+    & \bgreen{f ∈ \farmer, d ∈ \donkey} ⊢ \bblue{farmer … rides it} \leadsto
+    \bgreen{\text{RIDES}(f, d)}
+    \end{align*}
+}{
+    \begin{align*}
+    & \bblue{\textbf{Any} farmer \textbf{who} owns a donkey rides it}
+    \\
+    & \qquad \leadsto \bgreen{ ∀ f ∈ \farmer, d ∈ \donkey. \space (\text{OWNS}(f, d) → \text{RIDES}(f, d)) }
+    \end{align*}
+}
+​Any farmer who owns a donkey rides it​⇝∀f∈Farmer,d∈Donkey. (OWNS(f,d)→RIDES(f,d))​​​farmer … owns a donkey​⇝f∈Farmer,d∈Donkey. OWNS(f,d)​f∈Farmer,d∈Donkey​⊢farmer … rides it​⇝RIDES(f,d)​​​
 
-## Contents[#](https://www.buildyourownpaint.com/en#contents)
+Okay, this is glossing over a lot of detail here, and I probably have linguists in my audience mad at me.
+Natural languages are a lot more complicated than programming languages.
+For example, you need machinery for keeping track of how pronouns are bound to existing discourse referents.
 
-1. 00SetupWe install Rust, create the project and check that everything compiles.Duration 15 min
-2. 012D vectorsWe write a Vec2 type with its operations, and try it out in the terminal.Duration 45 min
-3. 02An image in memoryWe build an image pixel by pixel and save it in the PPM format.Duration 40 min
-4. 03Drawing shapesWe pack each color into a single number, and draw rectangles, circles and lines pixel by pixel.Duration 50 min
-5. 04A windowWe add our first dependency to open a window and keep showing the canvas in it.Duration 35 min
-6. 05The mouseWe draw rectangles by clicking and dragging, with a preview that follows the mouse.Duration 1 h
-7. 06Several shapesWe add circles and lines, and choose the tool with the keyboard.Duration 45 min
-8. 07Selecting and movingWe click on a shape to select it, drag it to move it, and delete it with the keyboard.Duration 1 h 15
-9. 08The toolbarWe add buttons in the top-right corner of the window to choose the tool with the mouse.Duration 40 min
-10. 09ColorsWe add a color button that opens a picker, to choose the color of new shapes.Duration 1 h
-11. 10SavingWe save the drawing to an image file, without the toolbar or the selection, and without overwriting previous files.Duration 30 min
-12. 11Wrap-upNo code in this chapter. We step back to look at what we built and what we learned.Duration 15 min
+Nevertheless, at some level, it’s exactly the same logical transformation being made!
+The premise contains what looks like an existential quantifier ∃α‾∃ \overline{α}∃α,
+but it gets pulled out and turned into a universal quantifier ∀a‾∀ \overline{a}∀a
+in the conclusion.
 
-After that, [Going further](https://www.buildyourownpaint.com/en/further) suggests ideas to keep going on your own, from freehand drawing to a version that runs in the browser.
+## What to make of this correspondence?
 
-## Following along with git[#](https://www.buildyourownpaint.com/en#following-along-with-git)
+There is lots of room for cross-pollination between linguistics and PL,
+and it would be cool for someone with more background in linguistics than me to explore it.
+For example, the SEP article on discourse representation theory I quoted from above
+also brings up model theory
+as a way of understanding the semantics of discourse.
+I’ve never seen this discussed in the ML modules literature,
+and I would love to see how it transfers.
 
-All the code is in the pages, you don't need anything else. But if you prefer, the [GitHub repo](https://github.com/theZackD/build-your-own-paint) has one tag per chapter: `git checkout ch05-mouse` gives you the exact code at the end of chapter 5, and `git diff ch04-window ch05-mouse` shows everything it adds. It's also handy to start again from a clean state if you get lost. The [Following along with git](https://www.buildyourownpaint.com/en/git) page explains all of this.
+The linguistics and PL perspectives are both valuable when we think about mathematical natural language.
+You can’t write about module systems without bringing up an abstract algebra example,
+so consider this sentence:
 
-If you find a mistake, an unclear explanation or a piece of code that doesn't compile, open an issue on GitHub. It really helps.
+Although “order” is not a pronoun,
+there is still something referential or anaphoric about it—it is only defined
+with respect to the specific group structure mentioned.
+In most systems of mathematical foundations, including ZFC and type theory (as it is typically done),
+the existence of this group structure is a separate hypothesis,
+not an inherent part of the type of xxx.
+Nonetheless, “the order of xxx” is a perfectly unambiguous concept.
+We can explain this by positing that
+the noun phrase “a finite group”
+introduces the group as a discourse referent
+which remains in scope for the consequent part of the sentence.

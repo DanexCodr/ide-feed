@@ -1,184 +1,121 @@
-A good friend has been trolling me recently with a [CTF](https://en.wikipedia.org/wiki/Capture_the_flag_(cybersecurity))-style
-treasure hunt, and some of the clues have been obscured behind classic
-shift ciphers. This has given me a chance to play with some of my
-favourite combinators from [`lens`](https://hackage.haskell.org/package/lens),
-as well as mess around with [`finite-typelits`](https://hackage.haskell.org/package/finite-typelits),
-which I’ve wanted to do for some time. The implementation of the ciphers
-turned out to be quite elegant, so I thought I’d write them up.
+Implementors of cryptographic libraries face complicated trade-offs. Some of the most challenging trade-offs are between performance, security and verifiability, complexity, and cross-platform support. For example, writing in assembly is great for performance, but makes code hard to review and ensure correctness. Similarly, writing in a high level language makes it easier to avoid buffer overflows or undefined behavior, but makes it harder to ensure code is constant-time. These trade-offs, and the consequences of making poor choices around security and verifiability, are why development of cryptography libraries is so heavily discouraged. Verified Garbage is a new cryptography library we’ve developed which attempts to address these trade-offs – building on great ideas we’ve seen in other cryptography libraries.
 
-`finite-typelits` provides a [`Finite n`](https://hackage.haskell.org/package/finite-typelits-0.2.1.0/docs/Data-Finite.html#t:Finite)
-type representing a number in the range `[0..n-1]`, where
-`n` is a type-level natural, and a `Num` instance
-whose arithmetic is modulo `n`. Since many shift ciphers
-represent letters with `A=0`, `B=1`, …,
-`Z=25`, we can establish a useful mapping between
-`Char` and `Finite 26`. We have functions
-`Finite 26 -> Char` (turn the number back into a letter)
-and `Char -> Maybe (Finite 26)` (because some
-`Char`s are not uppercase letters). A [`Prism'`](https://hackage-content.haskell.org/package/lens-5.3.6/docs/Control-Lens-Combinators.html#t:Prism-39-)
-is the optical way to keep them together:
+The core of the Verified Garbage approach is to write everything in assembly, and then formally verify that the assembly has the properties we want (correctness, well-definedness, constant-timeness). This approach is inspired by AWS’s s2n-bignum library. Doing this at the scale of “every single algorithm, for every single ISA” is made possible through the use of LLMs, described in more detail below.
 
-```
-_Upper :: Prism' Char (Finite 26)
-_Upper = prism' (chr . (+ ord 'A') . fromIntegral . getFinite) $ \ch ->
-  if isAsciiUpper ch
-    then packFinite . fromIntegral $ ord ch - ord 'A'
-    else Nothing
-```
+Verified Garbage starts with writing Lean specifications for cryptographic algorithms (such as AES-GCM or X25519). We also write specifications for CPU instruction sets, modeling their instructions and behaviors. Finally, we write assembly to implement each algorithm for each architecture, and formally prove that under that ISA the assembly is equivalent to the specified algorithm and also constant time.<sup>[1](https://verified-garbage.dev/posts/announcing-verified-garbage/#fn:1)</sup> This means that we can make the assembly arbitrarily sophisticated in pursuit of performance, because the formal verification ensures that it’s safe.
 
-`prism'` builds a `Prism'` from its component
-parts; `getFinite` turns any `Finite n` back into
-an `Integer`; and `packFinite` will return
-`Nothing` if its argument is out of range for the
-`Finite n`. (Veteran opticians might be tempted to use
-`iso ord chr` to factor out the
-`Char <-> Int` conversion, but then you can’t easily
-use `isAsciiUpper`, so I think the overall result is less
-clear.)
+The things that make Verified Garbage distinctive are:
 
-The classic [Caesar cipher](https://en.wikipedia.org/wiki/Caesar_cipher)
-then falls right out:
+1. The breadth of algorithms we support – we include support for every single cryptographic algorithm used by pyca/cryptography, all of them formally verified.
+2. The breadth of instruction sets we support – Verified Garbage runs on x86, x86-64, ARMv7, ARM64, PPC64le, and RISCV64.
+3. The extent to which we have been able to use this platform to ruthlessly optimize algorithms and achieve exceptional performance.
 
-```
-caesar :: Integer -> Text -> Text
-caesar key = each . _Upper +~ modulo key
-```
+## Benchmarks
 
-[`each`](https://hackage-content.haskell.org/package/lens-5.3.6/docs/Control-Lens-Each.html#v:each)
-is a `Traversal` over “each element” of a structure. Here, it
-focuses each `Char` in a `Text`, but
-`class Each` also has instances that let it work over each
-`Word8` in a `ByteString` or each element of a
-homogeneous tuple. Composing that with `_Upper` gives us a
-`Traversal' Text (Finite 26)` that looks at each uppercase
-`Char` in the `Text`, considered as a
-`Finite 26`. (Non-uppercase characters will be completely
-unaffected, and for the rest of the post I will pretend they don’t
-exist.) The [`(+~)`](https://hackage-content.haskell.org/package/lens-5.3.6/docs/Control-Lens-Operators.html#v:-43--126-)
-operator adds its RHS to each focus of `ASetter`
-(`Traversal`s are `ASetter`s). To turn our
-`Integer` into a `Finite 26` without failing or
-crashing, we use [`modulo`](https://hackage.haskell.org/package/finite-typelits-0.2.1.0/docs/Data-Finite.html#v:modulo),
-which computes the argument modulo 26 (including negatives).
+In order to assess performance, we have a benchmark suite that measures the performance of every algorithm in Verified Garbage, and we use this both to detect regressions and to compare ourselves with other libraries. We have also built a crypto provider for rustls – a Rust TLS library – and use the rustls benchmarks to measure end-to-end performance for real applications. What follows are a set of benchmark results for a set of representative benchmarks.
 
-```
-ghci> caesar 13 "NGGNPX GUR RARZL NG QNJA"
-"ATTACK THE ENEMY AT DAWN"
-```
+Benchmarks were performed on an AMD Ryzen 9 9950X running Ubuntu 26.04 pinned to one core, as well as an Apple M1 Max, running macOS 27. The OpenSSL we’re comparing with is 4.1.0, built from source. The AWS-LC we’re comparing with is 5.12.0 as bundled in aws-lc-rs 1.19.0.
 
-Another common cipher used in these games is the [Vigenère
-cipher](https://en.wikipedia.org/wiki/Vigen%C3%A8re_cipher), which shifts each letter of the message by the corresponding
-letter in the key. This is a bit more complicated because it’s helpful
-to process the message as a list:
+All numbers are throughput relative to a 1.0 baseline for OpenSSL. Please note that the relative performance of different cryptographic libraries can vary depending on the instruction set and which extensions a given CPU supports. While we have done our best to ensure consistently good performance in Verified Garbage, the data presented here (x86-64 and ARM64, with modern extensions) does represent a target for which we have spent the most time and energy optimizing.
 
-```
-vigenere :: Text -> Text -> Text
-vigenere key = partsOf (each . _Upper) %~ zipWith (+) (cycle key')
-  where
-    key' :: [Finite 26]
-    key' = key ^.. each . _Upper
-```
+### ML-KEM
 
-[`partsOf`](https://hackage-content.haskell.org/package/lens-5.3.6/docs/Control-Lens-Traversal.html#v:partsOf)
-is one of my favourite `lens` party tricks. Look past the
-scary type signature, and think of it as turning a
-`Traversal s t a a` into a `Lens s t [a] [a]` by
-collecting the `Traversal`’s foci into a list; the programmer
-makes a solemn promise not to change the number of elements in that
-list. The function on the RHS of [`(%~)`](https://hackage-content.haskell.org/package/lens-5.3.6/docs/Control-Lens-Operators.html#v:-37--126-)
-has type `[Finite 26] -> [Finite 26]`, where the argument
-is the letters of the message.
+![ML-KEM throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-kem-ryzen-9950x.png)
 
-`zipWith (+)` combines the list of message letters with
-the list of key letters, but we need to be sure that it recurses through
-the entire message and doesn’t stop at the end of the key. [`cycle`](https://hackage-content.haskell.org/package/base-4.22.0.0/docs/Prelude.html#v:cycle)
-infinitely repeats the elements of a non-empty list, and
-`key' = key ^.. each . _Upper` gives us a list of uppercase
-letters in the `Text` `key`.
-`cycle key'` is then the infinitely repeating list of
-uppercase letters in `key`.
+![ML-KEM throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-kem-m1-max.png)
 
-Decryption is the same as encryption, but subtracts the key instead
-of adding it. Subtracting a key is the same as adding a key where every
-letter has been inverted, so instead of subtracting a key
-`"ABCDE"` we add a key `"AZYXW"`. This is done by
-traversing the uppercase letters of the key and using [`negate`](https://hackage-content.haskell.org/package/base-4.22.0.0/docs/Prelude.html#v:negate):
+### ML-DSA
 
-```
-vigenereDecrypt :: Text -> Text -> Text
-vigenereDecrypt key = vigenere $ key & each . _Upper %~ negate
-```
+![ML-DSA throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-dsa-ryzen-9950x.png)
 
-```
-ghci> vigenereDecrypt "COME ON AND SLAM" "CBP ASYCBPW EO FJS VEA"
-"AND WELCOME TO THE JAM"
-```
+![ML-DSA throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-dsa-m1-max.png)
 
-Once you have the message characters as a list, other transforms take
-little additional effort. Another challenge in the treasure hunt used a
-cipher I’ll call `j`, which added the ordinal position of
-each character to the message:
+### ECDH
 
-```
-j :: Text -> Text -> Text
-j key =
-  partsOf (each . _Upper) %~ zipWith3 combine [0 ..] (cycle key')
-  where
-    combine i k m = modulo (fromIntegral i) + k + m
-    key' = key ^.. each . _Upper
+![X25519 and ECDH throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdh-ryzen-9950x.png)
 
-jDecrypt key = j $ key & error "...what goes here?"
-```
+![X25519 and ECDH throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdh-m1-max.png)
 
-Cipher `j` is interesting because it’s still fundamentally
-a Vigenère cipher. Adding the character’s index to the message is the
-same as shifting the message key by another key
-`cycle ['A'..'Z']`. Cipher `j` is therefore just a
-Vigenère cipher with a derived key, and the key’s period is at most the
-[LCM](https://en.wikipedia.org/wiki/Least_common_multiple) of
-26 and the input key. We can factor out the transformation of a
-`j` key into a Vigenère key, and simplify the implementation
-of both `j` and `jDecrypt`:
+### ECDSA
 
-```
-vigenereKeyOfJKey :: Text -> Text
-vigenereKeyOfJKey key =
-  Text.pack . take period $
-    review _Upper <$> zipWith (+) (cycle key') (cycle finites)
-  where
-    key' = key ^.. each . _Upper
-    period = lcm (length key') 26
+![ECDSA throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdsa-ryzen-9950x.png)
 
-j :: Text -> Text -> Text
-j = vigenere . vigenereKeyOfJKey
+![ECDSA throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdsa-m1-max.png)
 
-jDecrypt :: Text -> Text -> Text
-jDecrypt = vigenereDecrypt . vigenereKeyOfJKey
-```
+### RSA PKCS#1
 
-`key'` is, as before, a list of the uppercase letters in
-`key`. [`finites`](https://hackage.haskell.org/package/finite-typelits-0.2.1.0/docs/Data-Finite.html#v:finites)
-is a list of every element of a `Finite n`, which also needs
-to be `cycle`d. We `zipWith (+)` the two infinite
-lists together, `take` only the first `period`
-items (anything beyond that is a repeat of the derived key), and get a
-`[Finite 26]` representing the derived key. [`review`](https://hackage-content.haskell.org/package/lens-5.3.6/docs/Control-Lens-Combinators.html#v:review)
-reverses [`AReview`](https://hackage-content.haskell.org/package/lens-5.3.6/docs/Control-Lens-Type.html#t:AReview)
-(e.g. a `Prism`), so mapping `review _Upper` gives
-us back a `[Char]` which packs back into a
-`Text`.
+![RSA PKCS#1 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pkcs1-ryzen-9950x.png)
 
-(Could we have used `String` throughout this post and had
-an easier time with the infinite structures? Yes, except that
-`vigenereKeyOfJKey` would return an infinite list, which
-would be difficult to print if we needed. We’d also miss the chance to
-explore `each` on `Text` and the power of
-`partsOf`. If you didn’t like the lensing, reimplementing
-these ciphers using `String`s could be a good exercise.)
+![RSA PKCS#1 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pkcs1-m1-max.png)
 
-None of this is Serious Cryptography™, but it’s been fun to write.
-`finite-typelits` is a cool little package, and I like that
-it uses GHC’s native type-level naturals instead of typelevel Peano
-numbers. `lens` remains undefeated as Haskell’s Swiss Army
-Knife of data structures, and makes Haskell a great choice for weekend
-hacks or small experiments.
+### RSA PSS
+
+![RSA PSS throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pss-ryzen-9950x.png)
+
+![RSA PSS throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pss-m1-max.png)
+
+### AES-128-GCM
+
+![AES-128-GCM throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/aes-128-gcm-ryzen-9950x.png)
+
+![AES-128-GCM throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/aes-128-gcm-m1-max.png)
+
+### ChaCha20Poly1305
+
+![ChaCha20-Poly1305 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/chacha20-poly1305-ryzen-9950x.png)
+
+![ChaCha20-Poly1305 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/chacha20-poly1305-m1-max.png)
+
+### SHA256
+
+![SHA-256 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/sha256-ryzen-9950x.png)
+
+![SHA-256 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/sha256-m1-max.png)
+
+### HMAC-SHA256
+
+![HMAC-SHA-256 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/hmac-sha256-ryzen-9950x.png)
+
+![HMAC-SHA-256 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/hmac-sha256-m1-max.png)
+
+### Rustls TLS 1.3 handshakes (baseline is AWS-LC, not OpenSSL)
+
+![rustls TLS 1.3 handshake throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-handshake-ryzen-9950x.png)
+
+![rustls TLS 1.3 handshake throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-handshake-m1-max.png)
+
+### Rustls TLS 1.3 bulk data (baseline is AWS-LC, not OpenSSL)
+
+![rustls TLS 1.3 bulk data throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-bulk-ryzen-9950x.png)
+
+![rustls TLS 1.3 bulk data throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-bulk-m1-max.png)
+
+## Conclusion
+
+We accomplish all of this through the use of LLMs. Given our formal verification scaffolding, we can let LLMs run wild, implementing sophisticated optimizations, with complete confidence in the correctness of the assembly.
+
+That said, the correctness of the library depends on the correctness of the specifications we have for cryptographic algorithms and ISAs. Unlike the assembly and proofs, which are formally verified and thus do not require review, these specifications form our trusted computing base and must be hand-reviewed to establish correctness. Our specifications were also written by LLMs, and then reviewed by humans. This project represents two independent observations: 1) that *given* a TCB, LLMs are incredibly effective at hill-climbing improving performance and then formally verifying the validity of those optimizations, 2) that we’re able to build that TCB and then turn it into a useful library.
+
+We know that many are likely to be skeptical of a new cryptography library – perhaps particularly one whose development involved heavy use of LLMs. As long-time maintainers of widely-used cryptographic libraries, this library reflects our best ideas for how to build a trustworthy cryptography library. That said, this is a new library, and it is ultimately an experiment in whether this approach is an effective one, and it will benefit from time and feedback.
+
+If you find Verified Garbage interesting, we have packaged it as a Rust library, which you can find on [https://crates.io/crates/verified-garbage](https://crates.io/crates/verified-garbage) (`cargo add verified-garbage`). We’ve also built a rustls provider ([https://crates.io/crates/rustls-verified-garbage](https://crates.io/crates/rustls-verified-garbage)), which lets you use Verified Garbage’s crypto in TLS.
+
+Finally, this library would not exist without innumerable sources of inspiration. In particular we want to recognize, AWS’s s2n-bignum, Joe Birr-Pixton’s graviola, Bobby Powers, and the many people we’ve spoken to about ideas like these over the years at events like Real World Crypto and the High Assurance Cryptography Software Workshop (HACS).
+
+## What’s next?
+
+First, we plan to continue to obsessively optimize. There are a lot of algorithms, and a lot of architectures, and our goal is to have the fastest implementation possible for every single one of them on every single CPU.
+
+Second, we want to find ways to bolster trust in our TCB. We’re interested in a number of possible approaches to do this, including potentially replacing our LLM authored specifications with community maintained, human authored, specifications for cryptographic algorithms.
+
+But most importantly, we’re interested in hearing from potential users on what would make this library valuable for them? What would it take for you to use this?
+
+## Frequently Asked Questions
+
+Q. What’s with the name?  
+
+A. It’s an ironic take on the classic Charles Babbage quip, “On two occasions I have been asked, ‘Pray, Mr. Babbage, if you put into the machine wrong figures, will the right answers come out?’ I am not able rightly to apprehend the kind of confusion of ideas that could provoke such a question.”, better known as “garbage in, garbage out”, crossed with the reality that many would consider this library to be slop.
+
+Q. You both maintain the pyca/cryptography library, do you plan to replace its use of OpenSSL?  
+
+A. Not at the moment. But it’s certainly a question that’s on our minds. Before we’d consider it, we have a lot of work to do – both technical and social – to ensure that a transition like that would be seamless for users. It’s not a step we’d take lightly, and if we do get to that point where we’re ready to consider it, you’ll hear about it.

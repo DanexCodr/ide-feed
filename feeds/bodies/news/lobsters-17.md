@@ -1,173 +1,370 @@
-If you care about performance, you’ve probably come across [ISPC](https://ispc.github.io/), Intel’s SPMD Program Compiler, and maybe wondered how its features stack up against Odin’s, especially `#soa`. Both exist for the same reason. A CPU can work on several values at once, but only when the data is laid out for it and the code is written to use it. Where they differ is in how much they do for you.
-
-ISPC’s design rests on one question. Does this value vary across the SIMD lanes? You write your code as if for a single element, much like a GPU shading language, and answer that question for each value. Anything that differs per element is `varying`, the default, and anything shared is `uniform`. From there, the ISPC compiler does the rest for you. It runs your code across a [*gang*](https://ispc.github.io/ispc.html#basic-concepts-program-instances-and-gangs-of-program-instances) of program instances, spread over the CPU’s SIMD lanes, and quietly handles the awkward parts. When some instances take an `if` and others don’t, it masks off the ones that shouldn’t run. The size of the gang comes from the `--target` you compile for.
-
-Odin is plainer. `#soa` is just a data layout, and a loop over an `#soa` array is just a loop, the same as you’d write for any other array. With `-o:speed`, LLVM tries to vectorize it whenever that gives the same result. And when you want vector code of a particular width, you write it yourself. An `#simd[8]f32` is eight `f32` lanes on every target, and `core:simd` has the operations for it.
-
-So ISPC is the more implicit of the two and Odin the more explicit. You’d expect that to make the Odin code longer, but it mostly doesn’t, and once or twice it’s actually shorter.
-
-**Note:** All the timings in this article come from an AMD Ryzen 9 7950X (Zen 4) running Windows 11, Odin, LLVM 22, and ISPC 1.32.0. Unless a table says otherwise, each timing is 20000 passes over 4096 elements (built with `-o:speed`).
-
-## Data Layout [#](https://odin-lang.org/news/soa-and-ispc/#data-layout)
-
-If you’ve written a structure of arrays (SoA) in ISPC, or in C, you’ve most likely done it by hand, with one array per field. In Odin you keep the struct and ask for the layout instead.
-
-Both store all 1024 `x` values, then all the `y` values, then all the `z` values. In ISPC that’s three arrays with three names to keep in step. In Odin it’s one `#soa` array of `Point`s, and `pts[10]` is still a `Point`.
-
-You don’t lose the separate arrays either. `pts.x` is the whole `x` column, a `[1024]f32`, and `pts.x[:]` is a slice of it you can pass to anything that takes a `[]f32`. Nor are you stuck with fixed sizes. `#soa[]Point` is a slice with the same layout, `#soa[dynamic]Point` grows with `append` like any other dynamic array, and `#soa[dynamic; N]Point` has a fixed capacity of `N`, stored inline.
-
-There’s one more detail Odin takes care of. With a power-of-two length like 1024, the columns would start exactly 4 KiB apart, and memory 4 KiB apart fights over the same few slots in the L1 cache. A loop touching many columns could keep evicting its own data. So Odin staggers the columns, and the ones in `pts` start `4224` bytes apart instead of `4096`.
-
-## Kernels [#](https://odin-lang.org/news/soa-and-ispc/#kernels)
-
-Most of what people write in ISPC are kernels, small pieces of work done to every element of an array. The classic one moves every particle along by its velocity.
-
-In ISPC, `foreach` hands each program instance its own `i`, and everything the gang shares is marked `uniform`. In Odin there’s nothing to mark. `#soa[]Particle` carries all six columns and their length in a single parameter, and `for &p in ps` is a normal loop. Each iteration only touches its own particle, so LLVM is free to vectorize it at `-o:speed`.
-
-| Build | Particles per instruction | 20,000 passes over 4,096 particles (96 KB) | 10 passes over 8,192,000 particles (196 MB) |
-| --- | --- | --- | --- |
-| default, `x86-64-v2` (SSE4.2) | 4 | 25 ms | 63 ms |
-| `-microarch:x86-64-v3` (AVX2) | 8 | 19 ms | 59 ms |
-| `-microarch:native` on a Zen 4 (AVX-512) | 16 | 18 ms | 58 ms |
-
-**Note:** You’ll notice the gains shrink as the vectors get wider. That’s because the loop does very little arithmetic for all the data it moves. Each particle means reading 24 bytes and writing 12 bytes, just for three multiplies and three adds. At 96 KiB, the columns don’t even fit in the Zen 4’s 32 KiB L1 cache. Make it 196 MiB and they have to come all the way from main memory, and then every build takes about 60 ms. At that point, the vectors spend most of their time waiting for data regardless of how wide they are.
-
-## Calling Kernels From Your Program [#](https://odin-lang.org/news/soa-and-ispc/#calling-kernels-from-your-program)
-
-ISPC is a separate language with its own compiler. It builds the kernel and writes a C header, and your C or C++ program calls the kernel through that header. In Odin the kernel is just part of your program, because `#soa` is part of the language itself.
-
-Your particles live in an `#soa[dynamic]` array that grows with `append`, and `ps[:]` hands them to `step` as an `#soa[]Particle`. There’s no second build step and no header to keep in sync (Odin doesn’t have headers anyway).
-
-## What If My Data Is Already in Separate Arrays? [#](https://odin-lang.org/news/soa-and-ispc/#what-if-my-data-is-already-in-separate-arrays)
-
-Maybe your data already lives in one array per field (the way an ISPC kernel expects). The built-in `soa_zip` takes separate slices and presents them as a single `#soa` slice, without copying anything.
-
-`soa_zip` uses the shortest of the slices’ lengths, so there’s no `n` to pass and no way to run off the end of one. The loop vectorizes like `step` does. `soa_unzip` goes the other way and gives you the separate slices back.
-
-## Converting Between AoS and SoA [#](https://odin-lang.org/news/soa-and-ispc/#converting-between-aos-and-soa)
-
-Data doesn’t always arrive in the layout you want. The usual case is an array of structs from a file or a library, when what you really want is columns.
-
-In ISPC, the general way is a `foreach` that copies field by field, and every field it reads becomes a gather. The `aos_to_soa` functions avoid the gathers by using shuffles, but they only handle two to four fields of the same type, and they read or write past the end unless `n` is a multiple of the gang size.
-
-In Odin you mostly just use `copy`. It works between any mix of slices and `#soa` slices, in either direction, and transposes whole blocks of elements at once where the fields allow it.
-
-The fixed-size conversion comes for free from Odin’s [array programming](https://odin-lang.org/docs/overview/#array-programming). `[4]Point` and `#soa[4]Point` are both four elements, and converting between them only changes the layout. And if your data is already in separate arrays, `soa_zip` means you don’t have to convert at all.
-
-## Keeping Your Own Vector Types [#](https://odin-lang.org/news/soa-and-ispc/#keeping-your-own-vector-types)
-
-Positions and velocities read best as vectors, not as six separate fields. ISPC has a short vector type for this, `float<3>`, and `soa<8>` quietly splits such a field into blocks of `x`, `y`, and `z`. Odin’s `#soa_split` does the same, but only when you ask for it.
-
-`bs[i].pos` is still a `[3]f32` you can do mathematics on, `bs.pos.x` is a `[]f32` column, and the loop vectorizes just like `step`.
-
-Written out as plain structs, the two layouts look like this.
-
-You might have noticed that `soa<8>` makes two decisions at once. Every vector field gets split and the blocks are eight elements long. Odin keeps those separate concepts which is in keeping with its general preference for orthogonal features. `#soa` turns each field into a column, whatever the field’s type, so a `[3]f32` field gets a column of `[3]f32`s. `#soa_split` splits an array or struct field into columns of its own, and the two compose. You can split the fields you work on lane by lane and keep whole the ones you always read whole.
-
-The block size is the other half, and in ISPC it’s tied to the gang size. Compile for a gang of 4 or 16 and ISPC warns that the `soa<8>` blocks no longer match, then falls back to gathers and scatters. Odin’s `#soa` stores whole columns rather than fixed-size blocks, so a loop over them works at any vector width.
-
-## Branches and Masking [#](https://odin-lang.org/news/soa-and-ispc/#branches-and-masking)
-
-In ISPC, an `if` inside a `foreach` is masked for you. Every program instance evaluates the condition, and the body runs with the others switched off. In Odin, an `if` is just an `if`, which means it actually branches.
-
-To vectorize it, LLVM needs masked stores, instructions that write only the lanes where the condition holds. SSE, the default, doesn’t have them, so the loop stays scalar. AVX2 does, and AVX-512 can mask nearly any instruction.
-
-If you want vector code on every target, you have to say so. Either write the update without the branch, or write the vector code yourself in packets of eight particles.
-
-The `blocks` slice in the packet version has the same layout as ISPC’s `soa<8>`.
-
-```odin
-// the same layout as ISPC's soa<8>:
-// 8 x, 8 vx, 8 life, then the next block
-blocks: []#soa[8]P
-
-// element i is at position i%8 in block i/8
-x := blocks[i/8][i%8].x
-```
-
-| Form | Default | `-microarch:x86-64-v3` | `-microarch:native`, Zen 4 |
-| --- | --- | --- | --- |
-| `if` | not vectorized, 60 ms | 8 lanes, masked stores, 92 ms | 16 lanes, masked, 20 ms |
-| Without the branch | 4 lanes, 30 ms | 8 lanes, 19 ms | 16 lanes, 20 ms |
-| Packets | 8 lanes, in two halves | 8 lanes | 8 lanes |
-
-The branch-free version writes every element, alive or not. Apart from an infinite or NaN velocity, or the sign of a zero, it gives the same answer as the `if`, and it vectorizes everywhere. Masked stores aren’t free either. On our Zen 4, the AVX2 version of the `if` is actually slower than the scalar one. Vector code isn’t faster just because it’s vector code, so profile it before you assume it helped.
-
-## Summing an Array [#](https://odin-lang.org/news/soa-and-ispc/#summing-an-array)
-
-Adding up an array sounds like the easiest loop there is, but it shows quite clearly how each language treats floating point.
-
-The plain `for v in x { sum += v }` isn’t vectorized in Odin, because floating-point addition isn’t associative. Split a sum into partial sums and the result can change, and Odin won’t change your result behind your back. (Integer sums don’t have that problem, and they are vectorized.) Writing the partial sums yourself brings the loop from 50 ms down to 7 ms. The price is a three-line tail for the leftover elements, which ISPC’s `foreach` handles for you.
-
-**Note:** ISPC’s version needs no tail, but its result depends on the gang size. Summing `1e8` and 1,002 ones gives 100,000,752 with a gang of 4, 100,000,880 with 8, and 100,000,944 with 16.
-
-## Lookups [#](https://odin-lang.org/news/soa-and-ispc/#lookups)
-
-Reading a table through an array of indices is common enough. In vector code that’s a *gather*, one load per lane, each from its own address.
-
-ISPC gathers on any target that has a gather instruction. It’s allowed to assume `out` doesn’t overlap `table`, because `foreach` iterations must not depend on each other. An Odin loop runs in order, and as far as LLVM knows, `out` might overlap `table`, so it keeps the loop scalar until you say otherwise with `#no_alias`. Even then it only gathers where gathers are fast, which means `-microarch:skylake` or a Zen 4 with `-microarch:native`, but not the generic `x86-64-v3`.
-
-**Note:** At the time of writing, `#no_alias` only goes on pointer parameters, which is why this version takes multi-pointers and a length, just like the ISPC one.
-
-## Stopping Early [#](https://odin-lang.org/news/soa-and-ispc/#stopping-early)
-
-Once you’ve found the first dead particle, there’s no point looking at the rest. ISPC won’t let you `break` or `return` inside a `foreach`, so you step through the array a gang at a time yourself.
-
-In Odin the search is just a loop, and `return` works the way you’d expect. LLVM won’t vectorize a loop like this, though. When the search matters, you can write the packet version instead, and it’s no longer than ISPC’s.
-
-`simd.extract_msbs` turns the comparison into a `bit_set` of dead lanes, and looping over it hands you the lowest one first. When nothing is dead, both versions scan every particle, and the packets take 7.4 ms against 23 ms for the plain loop.
-
-## Array Compaction [#](https://odin-lang.org/news/soa-and-ispc/#array-compaction)
-
-Sometimes you only want the elements that pass a test, packed next to each other. Here that’s the indices of every particle that’s still alive. ISPC has a function for exactly this, `packed_store_active`, which writes the values of the active program instances next to each other and tells you how many it wrote.
-
-The ISPC version updates a `uniform` inside an `if` the instances can disagree on. That’s only safe because `packed_store_active` returns the count for the whole gang. In general, a `uniform` changed like that ends up depending on whether any instance took the branch. The Odin loop has no such catch, but it’s scalar. Its packet version uses `simd.masked_compress_store`, which is the same operation as `packed_store_active`.
-
-```odin
-alive_ids :: proc(blocks: []#soa[8]P, ids: []i32) -> (n: int) {
-	for &b, k in blocks {
-		life  := simd.from_array(b.life)
-		alive := simd.lanes_gt(life, 0)
-		lanes := simd.indices(#simd[8]i32) + i32(8*k)
-		simd.masked_compress_store(&ids[n], lanes, alive)
-		n += card(simd.extract_msbs(alive))
-	}
-	return
-}
-```
-
-Here are the timings with half the particles alive at random.
-
-| Build | Plain loop | Packets |
-| --- | --- | --- |
-| Default | 58 ms | 44 ms |
-| `-microarch:x86-64-v3` | 58 ms | 42 ms |
-| `-microarch:native`, Zen 4 | 58 ms | 128 ms |
-
-The packets win right up until AVX-512. There the compress becomes `vpcompressd` to memory, which the Zen 4 runs slowly, and the plain loop comes out ahead.
-
-## Choosing the Width [#](https://odin-lang.org/news/soa-and-ispc/#choosing-the-width)
-
-Most of the examples so far have taken their vector width from the build, but sometimes you want a say in it. ISPC picks the gang size once per compile, from `--target`, though it can also build one file for several targets and pick between them at run time. Odin lets you choose at whatever level you need. `-microarch` sets it for the whole program, a type like `#simd[8]f32` fixes it for one value, and `@(enable_target_feature)` sets it for a single procedure, with a dispatch you write yourself.
-
-The `#force_inline` at the call compiles `step`’s loop a second time, inside `step_avx2`, where LLVM vectorizes it with AVX2’s 8 lanes. `step_any` checks the CPU and runs whichever version it supports. In a default build that takes 19.5 ms against 25 ms for plain `step`, and the rest of the program keeps the default target.
-
-## Dependent Iterations [#](https://odin-lang.org/news/soa-and-ispc/#dependent-iterations)
-
-Not every loop can run in any order. In a running total, each step adds the element the previous step has just updated.
-
-ISPC’s `foreach` is free to run its iterations in any order, and the ISPC User’s Guide calls a dependence like this undefined behaviour. The compiler won’t stop you writing one, though. It’s up to you to spot it and use a serial `for` instead. Odin only has one kind of loop, and it always runs in order. LLVM vectorizes it only when that gives the same answer, and this one stays scalar.
-
-A running total can still be vectorized, as a scan. Each block of eight adds up its own lanes in three shifted steps, plus the total carried over from the block before. ISPC has `exclusive_scan_add` for the part within a block, and Odin has `simd.scan_add`.
-
-Both add the numbers in a different order from the plain loop, and for floats that can change the last bits of the result. On our Zen 4 the Odin scan takes 18 ms where the plain loop takes 56 ms, and it stays well ahead with `-microarch:x86-64-v3` and `-microarch:native`. The carry stays a vector, with its last lane copied across by a shuffle. Carried as a plain `f32` instead, the loop is slower than the scalar one with `-microarch:native`.
-
-## Conclusion [#](https://odin-lang.org/news/soa-and-ispc/#conclusion)
-
-ISPC is a domain-specific language for kernels. You write the code for one program instance and say which values vary across the lanes, and the compiler takes it from there. It runs the code across the gang and masks whatever the instances disagree on. Odin is a general-purpose language. `#soa` gives you the layout, a loop stays a loop, and you pick the vector width when it matters.
-
-ISPC does a lot for you implicitly. It masks every branch on every target, handles the last partial gang, comes with cross-lane helpers such as `foreach_unique` and scans for `and` and `or`, builds for several targets at once, and spreads work over the cores with `launch`. Odin can do all of this too, but you write it yourself, using a branch-free form or packets instead of masking, a tail loop, `core:simd` for the cross-lane work, `@(enable_target_feature)` for dispatch, and `core:thread` for the cores.
-
-The cost of all that help is that the target decides more than you’d think. The gang size changes the performance, `soa<8>` blocks that stop matching fall back to gathers, and a floating-point sum can come out differently depending on what you compiled for. In Odin, loops run in order, vectorizing never changes your result, and the width you write is the width you get. The kernel lives in the same program as everything else, and bounds checks and zeroed variables are on by default. The flip side is that you sometimes have to make the call yourself, and on the Zen 4, masked and compress stores helped on some builds and hurt on others.
-
-The one thing Odin can’t match is GPUs. ISPC also compiles for Intel’s GPUs, and Odin doesn’t target GPUs at all. Personally, I think shader languages need to be different anyway. The architecture is different, and trying to merge the languages before merging the computational models is not a good idea, at least not yet.
+Most of what I write here is about things that don't work. Phones that
+break when you look at them wrong, support channels that exist mainly to
+tell you your problem is outside the scope of their support. I'm good at
+that kind of post, and I'm not going to stop writing them, because things
+keep breaking and somebody has to say so loudly.
+
+This one is about the people on either side of the broken thing: the person
+who built it, and the person who's furious that it doesn't work. I've been
+both, often in the same week, and I think the software industry has quietly
+made both of those roles miserable in ways we don't talk about nearly
+enough.
+
+Imposter syndrome, burnout, and that point, and if you've built anything
+people use you know exactly the point I mean, where you start to hate your
+users. I don't think these are separate problems. I think they're one
+problem that gets worse in stages, and it eats developers alive, and users,
+without meaning to, keep feeding it.
+
+So this is two letters. One to developers, one to users. And if you're like
+me and you're both, you get to read the whole damn thing twice.
+
+## How it goes
+
+You build a thing. You know it's not finished, because you, more than
+anyone on the planet, know every corner you cut to get it out the door. You
+know about the race condition you haven't tracked down. You know that if
+somebody turns on two particular options at once it does something stupid,
+and you've been meaning to fix that for three months. You ship it anyway,
+because it does what it's meant to do and people need it, and the whole
+time a little voice is telling you that a real developer, a proper one,
+wouldn't have shipped this.
+
+Then people start using it, which is what you wanted. Except now there's a
+queue, and the queue never gets shorter, because every fix you push turns
+up two new edge cases and every new user brings a device or a workflow you
+never imagined. You start working evenings, then weekends. You start
+checking the issue tracker in bed. You stop doing the parts you enjoyed,
+because there's no time for the fun parts when the queue is that long.
+
+And then one day you open a new issue, and it's someone telling you, in
+capital letters, that your software is garbage and they can't believe
+anyone would release something this broken and they've been waiting a week
+for a fix, and you feel something in your chest go cold and hard. And you
+think: I fucking hate these people.
+
+That last stage is the one nobody admits to, and it's also the one that
+tells you the most. Hating your users is a fuel gauge. It means you've been
+running on empty for long enough that the engine has started eating itself.
+
+## To developers: it is okay to release things that aren't perfect
+
+This is where the whole cycle begins, and if you can break it here, the
+rest gets a lot easier.
+
+Nothing is perfect. I say that as somebody who has spent years writing
+long, sectioned dissections of exactly how imperfect things are. I have
+taken apart every major operating system, every major screen reader, and
+more hardware than I can comfortably admit to having bought, and I have
+never once found a perfect one. The biggest companies on earth, with
+thousands of engineers and budgets that could buy small countries, ship
+software with bugs that sit unfixed for years. Google ships broken TalkBack
+behaviour. Microsoft ships Teams, and I'm not even going to elaborate on
+that one.
+
+If they can't ship perfect with all of that, you are not going to ship
+perfect on your own, in your evenings, with a day job and a body that needs
+sleep. That's just what software is.
+
+Imposter syndrome gets worse as you get better, which took me far too long
+to understand. When you're starting out, you don't know what you don't
+know, so your work looks pretty good to you. A beginner looks at their code
+and sees something that works. Someone who's been doing this for years
+looks at the same code and sees the memory leak, the accessibility gaps,
+the architectural decision that's going to bite them in six months. Being
+able to see what's wrong with your work is what experience looks like. The
+voice that says "a real developer wouldn't ship this" is, ironically, the
+voice of a real developer. It's just reached the wrong conclusion.
+
+The right one is to ship it with the known bugs, and write them down in the
+release notes honestly. A version 0.3 that exists and helps somebody today
+is worth infinitely more than a version 1.0 that only exists in your head,
+because the one in your head has never helped anyone and never will. Real
+people with real devices find the things you'd never have found on your
+own, and the only way you get access to them is by letting go of the thing
+before you think it's ready.
+
+I write my own software: a screen reader, a launcher, a keyboard, a MUD
+client. Every one of them has shipped with things I knew were wrong. And
+every one of them is better now than it would have been if I'd sat on it
+until it was perfect, because if I'd done that, it would still be sitting
+there.
+
+### You don't owe anyone your evenings
+
+In a company, burnout comes from deadlines and managers who've never
+shipped anything promising things to people who've never used anything. In
+open source and indie development, it's sneakier: the queue is infinite,
+you're the only person who can empty it, and nobody's paying you to. The
+issue tracker is open at three in the morning. The notification comes in
+while you're having dinner. And because you built the thing in the first
+place because you wanted it to exist and help people, every unanswered
+issue feels like a small personal failure.
+
+You are allowed to stop.
+
+You're allowed to close issues you're never going to fix. You're allowed to
+say "this is out of scope" and mean it, without feeling like Google
+Disability Support while you say it, because you're a person with finite
+hours and they're a trillion-dollar company. You're allowed to not reply
+for a week. You're allowed to put a line in your README saying this is
+maintained in spare time and responses may be slow. You're allowed to take
+a month off and come back to a pile of issues, and the world won't have
+ended, and half of them will have turned out to be duplicates anyway.
+
+You're allowed to work on the fun parts. Honestly, you need to, because the
+fun parts are the fuel, and if you only ever do the queue, you'll run dry.
+
+And if you open an issue and feel that cold hard thing in your chest, take
+it seriously, as a warning light on the dashboard. That's the moment to
+step back. Nobody has ever pushed through that feeling and come out the
+other side loving their project more.
+
+## To users: the people who make your stuff are people
+
+I'm not telling you to stop complaining. God knows I've built a significant
+chunk of my writing life on complaining about technology, and complaining
+loudly and specifically about broken things matters, especially in
+accessibility, where if we don't shout, nobody hears us at all.
+
+But there's a difference between being angry at a thing and being angry at
+a person, and a lot of us have lost track of it.
+
+The hardware you love, the software you use because you have to, the app
+you absolutely despise: every one of them was made by people, even when
+there's a faceless corporation sitting on top of them. People with partners
+and kids and parents getting older. People who, the day you filed that
+ticket, might also have been dealing with a sick child or a layoff rumour,
+or just the ordinary grinding weight of being a human being. People with
+lives outside of whatever it is you asked them for today.
+
+I try to keep my contempt pointed at systems rather than individuals, and I
+think that's the most useful principle I can offer here. When Google's
+support process fails to escalate a bug that makes TalkBack unusable, I'm
+furious, and I'll say so. But the person reading my ticket didn't design
+the escalation process. They're working inside a system built to stop them
+helping me, and they're probably as frustrated by it as I am. When a giant
+company ships something broken, the engineer who wrote that code was very
+likely overruled or handed a deadline that made doing it properly
+impossible. Be angry at the company and the decisions it made. The people
+at the bottom of that chain are usually the ones who wanted to fix it most.
+
+And when it's one person or a handful of people building something in their
+spare time, that anger lands on them directly, with nothing in between to
+absorb it.
+
+That doesn't change because you paid for it, either. A lot of indie
+software isn't free, and it shouldn't be, because the people making it have
+rent to pay like everyone else. But a paid indie app is still, very often,
+built by one person. Your fiver or your subscription didn't buy you a
+support department or a developer on call at midnight. It bought you the
+software, and it helped one person keep making it. Paying for something
+gives you every right to expect it to work and to say so when it doesn't.
+It doesn't give you the right to be an arse about it. A receipt isn't a
+licence to treat someone like shit.
+
+### I've done this too
+
+A while back I wrote a series about Linux, about wanting to love it and it
+not loving me back. I meant every word of it, and the accessibility
+problems I wrote about were and are real. But I closed that series, because
+I could see what it was doing. It was feeding a wave of negativity aimed at
+maintainers who were already burned out and holding together critical
+accessibility infrastructure with far too few hands and far too little
+money. My criticism of the system was turning into other people's abuse of
+individuals, and that wasn't fair to the people on the receiving end.
+
+You don't fully control where criticism lands. You can aim it at the system
+all you like, but if the system is three volunteers and a mailing list,
+then the system is those three people, and they're the ones who'll read it
+at eleven at night.
+
+### How to complain like you know there's a person reading it
+
+None of this means swallowing your frustration. It means aiming it well. A
+few things I've learned from filing a lot of bug reports and from reading
+them:
+
+Say what's actually wrong. "It's broken" helps nobody. "When I do this, on
+this device, with this setting on, this happens instead of that" is gold. A
+good bug report is the single most useful thing you can give a developer,
+and the kindest, because it saves them hours of guessing.
+
+Say what works, too. Developers almost never hear about the things that
+work, because nobody files an issue saying "this is fine, actually." If
+something in an app genuinely helps you, tell them. You have no idea how
+much a single message like that can refill someone who's been running on
+empty.
+
+Don't demand timelines. If it's a volunteer project, you're not owed a fix
+date. If you paid for an indie app, there's probably one person juggling
+your bug with every other bug and the rest of their life. And if it's a big
+company, the person replying to you almost certainly doesn't set the
+timeline.
+
+Don't assume malice. Most bugs exist because someone didn't have a device
+to test on or ran out of time. Very few exist because somebody decided they
+didn't care about you.
+
+Go after the company, not the employee. Don't go after an individual
+developer by name on social media because their commit broke something.
+They're not the reason it shipped.
+
+Remember you're one message in a queue. Your problem is urgent to you, and
+it should be. But the person reading it has a hundred other urgent problems
+from a hundred other people, and they're all as real as yours.
+
+### The words you choose
+
+The way you write a report matters almost as much as what's in it. There
+are certain phrases that turn up in issue trackers again and again, and
+every time I see one I can feel the temperature of the whole conversation
+drop.
+
+"This is an essential feature." "I demand this be fixed." "The community
+requires this."
+
+I understand why people write like this. You're frustrated and you've
+probably been ignored before, so you reach for whatever sounds weightiest.
+But think about how it reads from the other side.
+
+"Essential feature." Essential to whom? It might genuinely be essential to
+you, and if it is, that's worth saying. But "essential" on its own doesn't
+explain anything. It takes your need and quietly turns it into the
+developer's obligation without telling them why. And it puts them in a
+corner: either they agree it's essential and they've apparently failed by
+not building it yet, or they disagree and now they're the bad guy.
+
+"I demand." You can't demand anything from someone who's giving you their
+work for free. And when you've paid, especially for something one person
+built, a demand still turns a conversation into an ultimatum. Nobody, in
+the history of software, has read "I demand" and felt more motivated to
+help the person who wrote it.
+
+"The community requires." Which community? Who appointed you to speak for
+it? Nine times out of ten it's one person, or a handful of people in a
+thread somewhere, wearing a crowd as armour so the request feels heavier
+than it is. And it ignores the fact that the developer is part of the
+community too, usually the most invested member of it.
+
+None of these phrases make a fix more likely. If anything they make it less
+likely, because the developer is on the defensive before they've even got
+to the actual problem.
+
+What works is saying what's true in plain words. "This would really help
+me, because..." "I use this every day, and this is what's getting in the
+way." "I know this might not fit where you're taking the project, but
+here's why it matters to me." That gives the developer something they can
+actually work with.
+
+Accessibility is a place where some things genuinely are essential. If a
+button has no label, a blind user can't press it, and that shouldn't be
+phrased like a preference. But even then, the most powerful way to say it
+is the concrete way. "Without this, I can't use the app with a screen
+reader at all" lands in a way "this is an essential feature and I demand
+it" never will. Describe the barrier, and let the barrier make the argument
+for you.
+
+## Forks, and what they actually mean
+
+There's one moment in open source that I think hits harder than almost
+anything a user can say in an issue, and nobody really warns you about it.
+
+Somebody forks your project.
+
+On paper, this is the system working exactly as intended. You put your code
+out under a licence that says anyone can take it and build on it, and then
+somebody does. Brilliant. Except it very rarely feels brilliant when it
+happens to you. It feels like a verdict, like somebody looked at what you'd
+built, decided you weren't good enough or weren't listening, and went off
+to do it properly themselves. If you're already carrying imposter syndrome,
+and most of us are, a fork reads like it finally getting its proof. See?
+They needed to leave. You failed them.
+
+And I have to own this: I've been the one who forked. At the time, I don't
+think I gave much thought to how it might land for the developers whose
+work I was building on. I was focused on what I wanted to make, and I
+didn't stop to think what it might feel like to watch someone take your
+thing and walk off in a different direction with it. I should have been
+more mindful of that.
+
+Because from where I was sitting, those developers hadn't failed me at all.
+I just had a different direction in mind. What I wanted the thing to become
+wasn't what they wanted it to become, both were perfectly valid, and the
+only sensible way to have both was for there to be two of them. Two people
+wanting different things is about the most normal situation in the world.
+
+So if you're a maintainer and someone forks your project, try looking at it
+the way that's helped me most. Somebody liked what you made, and trusted it
+enough to build on top of it. They looked at the foundations you'd laid and
+thought: yes, this is solid enough to put my own work on. That's one of the
+biggest compliments you can be paid in this field. Nobody forks a project
+they think is rubbish. They start from scratch, or they use something else.
+A fork means your work was worth starting from.
+
+Not every fork is done gracefully, and some people won't say any of that
+out loud. But the default assumption, the one I think we should reach for
+first, is that a fork is a branch on a tree you planted.
+
+And if you're the one doing the forking, a few things I wish I'd done:
+
+Tell them. The licence already gave you permission, but finding out from a
+stranger on Mastodon that someone's forked your project is a horrible way
+to learn it.
+
+Say why, kindly. "I wanted to take it in this direction, and that's not
+where you're going with it" is a complete, respectful explanation. It
+doesn't need a list of everything you think they got wrong attached.
+
+Credit them visibly. In the README, near the top, where people will
+actually see it. Their work is the reason yours exists.
+
+Send things back where you can. If you fix a bug that affects the original
+too, offer it upstream. A fork that feeds back into its parent makes
+everyone better off, and it's the clearest possible signal that you're
+building alongside them.
+
+Don't frame your fork as a rescue. There's a particular tone some forks
+take, the "finally, a version that actually works" tone, and it's brutal to
+read if you're the person whose version supposedly didn't. Your fork can be
+good without the original being bad.
+
+Forks are one of the best things about open source. They're how dead
+projects get second lives, and how niche needs get met when the main
+project can't or won't meet them. They should feel like that. They mostly
+don't, because we've let them carry a weight of judgement they were never
+meant to have, from both sides.
+
+## The same cycle, from both ends
+
+The developer who hates their users and the user who hates the developer
+are caught in the same machine. The developer ships something imperfect,
+which is normal. The user hits the imperfection, which is frustrating and
+real. The user lashes out, because they only ever talk to the developer
+when something's broken. The developer absorbs it, and keeps absorbing it,
+until they're empty and start lashing back or simply walk away. Then the
+project dies, the user loses the thing they needed, and everyone's worse
+off.
+
+Nobody in that chain is a villain. Everybody in it is a person having a bad
+time.
+
+You can break it from either end. Developers can ship without shame and
+treat that cold hard feeling as a warning. Users can aim their anger at
+systems, and occasionally, just occasionally, say thank you.
+
+## Nothing is perfect
+
+Not your code, not my code, not the screen reader I'm using to write this.
+Every piece of technology you have ever touched was released by somebody
+who knew it wasn't ready, and released it anyway, because done and helpful
+beats perfect and imaginary every single time.
+
+So, developers: ship the thing. Write down what's broken. Close your laptop
+at a reasonable hour. And when somebody forks it, take it as the compliment
+it is.
+
+And users: when it breaks, and it will, say so, loudly if you need to. But
+somewhere on the other end of that bug report is a person who made
+something because they wanted it to exist, who has a life you'll never see,
+and who is, in all probability, trying their best.
