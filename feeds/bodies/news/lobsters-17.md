@@ -1,370 +1,91 @@
-Most of what I write here is about things that don't work. Phones that
-break when you look at them wrong, support channels that exist mainly to
-tell you your problem is outside the scope of their support. I'm good at
-that kind of post, and I'm not going to stop writing them, because things
-keep breaking and somebody has to say so loudly.
-
-This one is about the people on either side of the broken thing: the person
-who built it, and the person who's furious that it doesn't work. I've been
-both, often in the same week, and I think the software industry has quietly
-made both of those roles miserable in ways we don't talk about nearly
-enough.
-
-Imposter syndrome, burnout, and that point, and if you've built anything
-people use you know exactly the point I mean, where you start to hate your
-users. I don't think these are separate problems. I think they're one
-problem that gets worse in stages, and it eats developers alive, and users,
-without meaning to, keep feeding it.
-
-So this is two letters. One to developers, one to users. And if you're like
-me and you're both, you get to read the whole damn thing twice.
-
-## How it goes
-
-You build a thing. You know it's not finished, because you, more than
-anyone on the planet, know every corner you cut to get it out the door. You
-know about the race condition you haven't tracked down. You know that if
-somebody turns on two particular options at once it does something stupid,
-and you've been meaning to fix that for three months. You ship it anyway,
-because it does what it's meant to do and people need it, and the whole
-time a little voice is telling you that a real developer, a proper one,
-wouldn't have shipped this.
-
-Then people start using it, which is what you wanted. Except now there's a
-queue, and the queue never gets shorter, because every fix you push turns
-up two new edge cases and every new user brings a device or a workflow you
-never imagined. You start working evenings, then weekends. You start
-checking the issue tracker in bed. You stop doing the parts you enjoyed,
-because there's no time for the fun parts when the queue is that long.
-
-And then one day you open a new issue, and it's someone telling you, in
-capital letters, that your software is garbage and they can't believe
-anyone would release something this broken and they've been waiting a week
-for a fix, and you feel something in your chest go cold and hard. And you
-think: I fucking hate these people.
-
-That last stage is the one nobody admits to, and it's also the one that
-tells you the most. Hating your users is a fuel gauge. It means you've been
-running on empty for long enough that the engine has started eating itself.
-
-## To developers: it is okay to release things that aren't perfect
-
-This is where the whole cycle begins, and if you can break it here, the
-rest gets a lot easier.
-
-Nothing is perfect. I say that as somebody who has spent years writing
-long, sectioned dissections of exactly how imperfect things are. I have
-taken apart every major operating system, every major screen reader, and
-more hardware than I can comfortably admit to having bought, and I have
-never once found a perfect one. The biggest companies on earth, with
-thousands of engineers and budgets that could buy small countries, ship
-software with bugs that sit unfixed for years. Google ships broken TalkBack
-behaviour. Microsoft ships Teams, and I'm not even going to elaborate on
-that one.
-
-If they can't ship perfect with all of that, you are not going to ship
-perfect on your own, in your evenings, with a day job and a body that needs
-sleep. That's just what software is.
-
-Imposter syndrome gets worse as you get better, which took me far too long
-to understand. When you're starting out, you don't know what you don't
-know, so your work looks pretty good to you. A beginner looks at their code
-and sees something that works. Someone who's been doing this for years
-looks at the same code and sees the memory leak, the accessibility gaps,
-the architectural decision that's going to bite them in six months. Being
-able to see what's wrong with your work is what experience looks like. The
-voice that says "a real developer wouldn't ship this" is, ironically, the
-voice of a real developer. It's just reached the wrong conclusion.
-
-The right one is to ship it with the known bugs, and write them down in the
-release notes honestly. A version 0.3 that exists and helps somebody today
-is worth infinitely more than a version 1.0 that only exists in your head,
-because the one in your head has never helped anyone and never will. Real
-people with real devices find the things you'd never have found on your
-own, and the only way you get access to them is by letting go of the thing
-before you think it's ready.
-
-I write my own software: a screen reader, a launcher, a keyboard, a MUD
-client. Every one of them has shipped with things I knew were wrong. And
-every one of them is better now than it would have been if I'd sat on it
-until it was perfect, because if I'd done that, it would still be sitting
-there.
-
-### You don't owe anyone your evenings
-
-In a company, burnout comes from deadlines and managers who've never
-shipped anything promising things to people who've never used anything. In
-open source and indie development, it's sneakier: the queue is infinite,
-you're the only person who can empty it, and nobody's paying you to. The
-issue tracker is open at three in the morning. The notification comes in
-while you're having dinner. And because you built the thing in the first
-place because you wanted it to exist and help people, every unanswered
-issue feels like a small personal failure.
-
-You are allowed to stop.
-
-You're allowed to close issues you're never going to fix. You're allowed to
-say "this is out of scope" and mean it, without feeling like Google
-Disability Support while you say it, because you're a person with finite
-hours and they're a trillion-dollar company. You're allowed to not reply
-for a week. You're allowed to put a line in your README saying this is
-maintained in spare time and responses may be slow. You're allowed to take
-a month off and come back to a pile of issues, and the world won't have
-ended, and half of them will have turned out to be duplicates anyway.
-
-You're allowed to work on the fun parts. Honestly, you need to, because the
-fun parts are the fuel, and if you only ever do the queue, you'll run dry.
-
-And if you open an issue and feel that cold hard thing in your chest, take
-it seriously, as a warning light on the dashboard. That's the moment to
-step back. Nobody has ever pushed through that feeling and come out the
-other side loving their project more.
-
-## To users: the people who make your stuff are people
-
-I'm not telling you to stop complaining. God knows I've built a significant
-chunk of my writing life on complaining about technology, and complaining
-loudly and specifically about broken things matters, especially in
-accessibility, where if we don't shout, nobody hears us at all.
-
-But there's a difference between being angry at a thing and being angry at
-a person, and a lot of us have lost track of it.
-
-The hardware you love, the software you use because you have to, the app
-you absolutely despise: every one of them was made by people, even when
-there's a faceless corporation sitting on top of them. People with partners
-and kids and parents getting older. People who, the day you filed that
-ticket, might also have been dealing with a sick child or a layoff rumour,
-or just the ordinary grinding weight of being a human being. People with
-lives outside of whatever it is you asked them for today.
-
-I try to keep my contempt pointed at systems rather than individuals, and I
-think that's the most useful principle I can offer here. When Google's
-support process fails to escalate a bug that makes TalkBack unusable, I'm
-furious, and I'll say so. But the person reading my ticket didn't design
-the escalation process. They're working inside a system built to stop them
-helping me, and they're probably as frustrated by it as I am. When a giant
-company ships something broken, the engineer who wrote that code was very
-likely overruled or handed a deadline that made doing it properly
-impossible. Be angry at the company and the decisions it made. The people
-at the bottom of that chain are usually the ones who wanted to fix it most.
-
-And when it's one person or a handful of people building something in their
-spare time, that anger lands on them directly, with nothing in between to
-absorb it.
-
-That doesn't change because you paid for it, either. A lot of indie
-software isn't free, and it shouldn't be, because the people making it have
-rent to pay like everyone else. But a paid indie app is still, very often,
-built by one person. Your fiver or your subscription didn't buy you a
-support department or a developer on call at midnight. It bought you the
-software, and it helped one person keep making it. Paying for something
-gives you every right to expect it to work and to say so when it doesn't.
-It doesn't give you the right to be an arse about it. A receipt isn't a
-licence to treat someone like shit.
-
-### I've done this too
-
-A while back I wrote a series about Linux, about wanting to love it and it
-not loving me back. I meant every word of it, and the accessibility
-problems I wrote about were and are real. But I closed that series, because
-I could see what it was doing. It was feeding a wave of negativity aimed at
-maintainers who were already burned out and holding together critical
-accessibility infrastructure with far too few hands and far too little
-money. My criticism of the system was turning into other people's abuse of
-individuals, and that wasn't fair to the people on the receiving end.
-
-You don't fully control where criticism lands. You can aim it at the system
-all you like, but if the system is three volunteers and a mailing list,
-then the system is those three people, and they're the ones who'll read it
-at eleven at night.
-
-### How to complain like you know there's a person reading it
-
-None of this means swallowing your frustration. It means aiming it well. A
-few things I've learned from filing a lot of bug reports and from reading
-them:
-
-Say what's actually wrong. "It's broken" helps nobody. "When I do this, on
-this device, with this setting on, this happens instead of that" is gold. A
-good bug report is the single most useful thing you can give a developer,
-and the kindest, because it saves them hours of guessing.
-
-Say what works, too. Developers almost never hear about the things that
-work, because nobody files an issue saying "this is fine, actually." If
-something in an app genuinely helps you, tell them. You have no idea how
-much a single message like that can refill someone who's been running on
-empty.
-
-Don't demand timelines. If it's a volunteer project, you're not owed a fix
-date. If you paid for an indie app, there's probably one person juggling
-your bug with every other bug and the rest of their life. And if it's a big
-company, the person replying to you almost certainly doesn't set the
-timeline.
-
-Don't assume malice. Most bugs exist because someone didn't have a device
-to test on or ran out of time. Very few exist because somebody decided they
-didn't care about you.
-
-Go after the company, not the employee. Don't go after an individual
-developer by name on social media because their commit broke something.
-They're not the reason it shipped.
-
-Remember you're one message in a queue. Your problem is urgent to you, and
-it should be. But the person reading it has a hundred other urgent problems
-from a hundred other people, and they're all as real as yours.
-
-### The words you choose
-
-The way you write a report matters almost as much as what's in it. There
-are certain phrases that turn up in issue trackers again and again, and
-every time I see one I can feel the temperature of the whole conversation
-drop.
-
-"This is an essential feature." "I demand this be fixed." "The community
-requires this."
-
-I understand why people write like this. You're frustrated and you've
-probably been ignored before, so you reach for whatever sounds weightiest.
-But think about how it reads from the other side.
-
-"Essential feature." Essential to whom? It might genuinely be essential to
-you, and if it is, that's worth saying. But "essential" on its own doesn't
-explain anything. It takes your need and quietly turns it into the
-developer's obligation without telling them why. And it puts them in a
-corner: either they agree it's essential and they've apparently failed by
-not building it yet, or they disagree and now they're the bad guy.
-
-"I demand." You can't demand anything from someone who's giving you their
-work for free. And when you've paid, especially for something one person
-built, a demand still turns a conversation into an ultimatum. Nobody, in
-the history of software, has read "I demand" and felt more motivated to
-help the person who wrote it.
-
-"The community requires." Which community? Who appointed you to speak for
-it? Nine times out of ten it's one person, or a handful of people in a
-thread somewhere, wearing a crowd as armour so the request feels heavier
-than it is. And it ignores the fact that the developer is part of the
-community too, usually the most invested member of it.
-
-None of these phrases make a fix more likely. If anything they make it less
-likely, because the developer is on the defensive before they've even got
-to the actual problem.
-
-What works is saying what's true in plain words. "This would really help
-me, because..." "I use this every day, and this is what's getting in the
-way." "I know this might not fit where you're taking the project, but
-here's why it matters to me." That gives the developer something they can
-actually work with.
-
-Accessibility is a place where some things genuinely are essential. If a
-button has no label, a blind user can't press it, and that shouldn't be
-phrased like a preference. But even then, the most powerful way to say it
-is the concrete way. "Without this, I can't use the app with a screen
-reader at all" lands in a way "this is an essential feature and I demand
-it" never will. Describe the barrier, and let the barrier make the argument
-for you.
-
-## Forks, and what they actually mean
-
-There's one moment in open source that I think hits harder than almost
-anything a user can say in an issue, and nobody really warns you about it.
-
-Somebody forks your project.
-
-On paper, this is the system working exactly as intended. You put your code
-out under a licence that says anyone can take it and build on it, and then
-somebody does. Brilliant. Except it very rarely feels brilliant when it
-happens to you. It feels like a verdict, like somebody looked at what you'd
-built, decided you weren't good enough or weren't listening, and went off
-to do it properly themselves. If you're already carrying imposter syndrome,
-and most of us are, a fork reads like it finally getting its proof. See?
-They needed to leave. You failed them.
-
-And I have to own this: I've been the one who forked. At the time, I don't
-think I gave much thought to how it might land for the developers whose
-work I was building on. I was focused on what I wanted to make, and I
-didn't stop to think what it might feel like to watch someone take your
-thing and walk off in a different direction with it. I should have been
-more mindful of that.
-
-Because from where I was sitting, those developers hadn't failed me at all.
-I just had a different direction in mind. What I wanted the thing to become
-wasn't what they wanted it to become, both were perfectly valid, and the
-only sensible way to have both was for there to be two of them. Two people
-wanting different things is about the most normal situation in the world.
-
-So if you're a maintainer and someone forks your project, try looking at it
-the way that's helped me most. Somebody liked what you made, and trusted it
-enough to build on top of it. They looked at the foundations you'd laid and
-thought: yes, this is solid enough to put my own work on. That's one of the
-biggest compliments you can be paid in this field. Nobody forks a project
-they think is rubbish. They start from scratch, or they use something else.
-A fork means your work was worth starting from.
-
-Not every fork is done gracefully, and some people won't say any of that
-out loud. But the default assumption, the one I think we should reach for
-first, is that a fork is a branch on a tree you planted.
-
-And if you're the one doing the forking, a few things I wish I'd done:
-
-Tell them. The licence already gave you permission, but finding out from a
-stranger on Mastodon that someone's forked your project is a horrible way
-to learn it.
-
-Say why, kindly. "I wanted to take it in this direction, and that's not
-where you're going with it" is a complete, respectful explanation. It
-doesn't need a list of everything you think they got wrong attached.
-
-Credit them visibly. In the README, near the top, where people will
-actually see it. Their work is the reason yours exists.
-
-Send things back where you can. If you fix a bug that affects the original
-too, offer it upstream. A fork that feeds back into its parent makes
-everyone better off, and it's the clearest possible signal that you're
-building alongside them.
-
-Don't frame your fork as a rescue. There's a particular tone some forks
-take, the "finally, a version that actually works" tone, and it's brutal to
-read if you're the person whose version supposedly didn't. Your fork can be
-good without the original being bad.
-
-Forks are one of the best things about open source. They're how dead
-projects get second lives, and how niche needs get met when the main
-project can't or won't meet them. They should feel like that. They mostly
-don't, because we've let them carry a weight of judgement they were never
-meant to have, from both sides.
-
-## The same cycle, from both ends
-
-The developer who hates their users and the user who hates the developer
-are caught in the same machine. The developer ships something imperfect,
-which is normal. The user hits the imperfection, which is frustrating and
-real. The user lashes out, because they only ever talk to the developer
-when something's broken. The developer absorbs it, and keeps absorbing it,
-until they're empty and start lashing back or simply walk away. Then the
-project dies, the user loses the thing they needed, and everyone's worse
-off.
-
-Nobody in that chain is a villain. Everybody in it is a person having a bad
-time.
-
-You can break it from either end. Developers can ship without shame and
-treat that cold hard feeling as a warning. Users can aim their anger at
-systems, and occasionally, just occasionally, say thank you.
-
-## Nothing is perfect
-
-Not your code, not my code, not the screen reader I'm using to write this.
-Every piece of technology you have ever touched was released by somebody
-who knew it wasn't ready, and released it anyway, because done and helpful
-beats perfect and imaginary every single time.
-
-So, developers: ship the thing. Write down what's broken. Close your laptop
-at a reasonable hour. And when somebody forks it, take it as the compliment
-it is.
-
-And users: when it breaks, and it will, say so, loudly if you need to. But
-somewhere on the other end of that bug report is a person who made
-something because they wanted it to exist, who has a life you'll never see,
-and who is, in all probability, trying their best.
+Anatoly Yakovenko put $420.69 on the fourth bounty for Percolator, a Solana perpetual futures exchange written in Lean. Its documentation limits the proofs to the properties it explicitly modeled.
+
+In round one, Yakovenko reported that the 70 USDC prize had left the vault. Clawd later claimed credit for the drain. The project also records a second-round bounty paid after an insurance pool was drained.
+
+Yakovenko later said all 16 earlier Rust versions had been drained or had a loss-of-funds bug within 24 hours. Sprunky traced public findings to versions 12 and 16 and could not verify the 24-hour window.
+
+[Bounty history](https://github.com/aeyakovenko/percolator-cli/blob/7e71c80baa30f3ce62b50ac042b6b5ae4f73cfe6/README.md#L240-L251) · [Scope of the Lean proofs](https://github.com/aeyakovenko/percolator-lean/blob/b8cca72f90d1d11b3ea1ec6fc64857aa425f16a1/README.md#L3-L5)
+
+Lean 4.36.0’s standalone checker accepted two compiled modules that together appeared to prove `False` without axioms. It skipped a declaration in the first module, then trusted that declaration while checking the second. Lean’s independent export-based checks rejected the proof. The maintainers removed the compiled-module checking mode.
+
+[Original report](https://github.com/leanprover/lean4/issues/16688) · [Removal of the checking mode](https://github.com/leanprover/lean4/pull/16690)
+
+Asked to explain formal verification, Lauren Tan starts with the argument and return types of a TypeScript function. Then she asks two questions about a proof built from a separate model. Does the model still describe the code that runs? Does the specification say what the developer intended?
+
+seL4 17.0.0 fixed kernel crashes in verified configurations. The maintainers explain where the proofs end.
+
+[Release notes](https://docs.sel4.systems/releases/sel4/17.0.0)
+
+Nanoda is a separately written checker for Lean proofs. In October, a researcher reported two cases where it accepted a proof of `False`. In one, it trusted a malformed declaration about quotient types. In the other, an internal type name collided with a later declaration. Nanoda’s maintainer merged fixes for both on October 27.
+
+Robert Chen asks what happens on paths the harness never reaches. Anthropic describes which entry points and failure conditions its proofs cover.
+
+[Research paper and limitations](https://www.anthropic.com/research/formal-verification)
+
+The Raft model treats each node’s operations as atomic. HashiCorp’s Go implementation handles some heartbeats concurrently. Antithesis observed replicas committing different data at the same log position. It also found two bugs that could stop the cluster from making progress.
+
+[Antithesis’s study](https://antithesis.com/blog/2026/finding-bugs-in-raft-implementations/) · [Raft’s TLA+ specification](https://github.com/ongardie/raft.tla)
+
+Certora describes a smart contract whose specification excluded some inputs the contract could actually receive. A researcher found a bug in that range and earned a bounty. When Certora removed the assumption, its prover found the bug too. The retrospective leaves the project and payout amount unnamed.
+
+Lean’s logical definition returned an empty string for an out-of-range slice. Its compiled code returned the entire string. Trail of Bits used that contradiction to produce an invalid proof of a true theorem. The proof depended on `native_decide`, which adds an axiom trusting the compiler’s answer.
+
+[Trail of Bits’ disclosure](https://blog.trailofbits.com/2026/09/09/a-proof-of-fermats-last-theorem-that-fits-the-margin/) · [The string fix](https://github.com/leanprover/lean4/pull/14717)
+
+[Leonardo de Moura’s postmortem](https://leodemoura.github.io/blog/2026-8-24-postmortem-for-the-kernel-soundness-bug-hunt/)
+
+Lean’s kernel accepted an invalid proof of `False` after earlier type comparisons had filled its cache. A separate error in how it recognized propositions fooled both Lean and the independently written nanoda checker. The investigation also traced false proofs to two runtime faults, including an arithmetic error in the Linux distribution. Lean 4.33.1 included fixes for all the reported soundness issues.
+
+[Lean 4.33.1 release notes](https://lean-lang.org/doc/reference/latest/releases/v4.33.1/)
+
+Lean accepted an invalid disproof of the Collatz conjecture. Kiran Gopinathan reduced it to a proof of `False`. An older version of nanoda, an independently written checker, accepted it for a different reason. Both teams fixed their checkers.
+
+[Leonardo de Moura’s postmortem](https://leodemoura.github.io/blog/2026-8-1-postmortem-for-kernel-soundness-bug-14576/)
+
+While verifying corecrypto, Apple found an error in a proof it relied on. The team repaired it for the parameter values Apple uses. Its verification work also caught a missing step in an early ML-DSA implementation before it shipped.
+
+While reviewing a hardware design before release, its author found a bug in the auxiliary register. A copied assertion still pointed to the read register and compared it with the expected value for that same register. The assertion passed while the auxiliary register went unchecked.
+
+[The author explains the copied assertion](https://x.com/zipcpu/status/2055049187624980690)
+
+## [Incorrect output in libcrux](https://formalverification.fail/#libcrux-shake)
+
+Frank Denis shared a finding about incremental SHAKE. RustSec separately documents incorrect output in libcrux’s portable SHAKE API.
+
+[RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0074.html)
+
+The HACL* team found errors twice in the mathematical specifications it used to check its cryptographic code. The BLAKE2 specification mishandled a keyed hash of an empty message. The team changed the code and the proofs.
+
+On November 3, 2025, Balancer’s V2 Composable Stable Pools lost funds. Certora had verified properties about the pools’ total balances. Those proofs left open how much a trader could gain from rounding across a series of swaps.
+
+The Line-Point Zero-Knowledge protocol had machine-checked proofs. Researchers revisiting its EasyCrypt model found that a verifier could accept a false statement. They also found that the model’s definition of zero knowledge allowed a verifier to recover the secret witness.
+
+QBFT had a machine-checked safety proof. Researchers found three errors in its specification, including a restriction on which messages a faulty validator could forward. After relaxing that restriction, they proved a counterexample to safety in the model. The original authors confirmed it.
+
+A published proof of SSH channel integrity assumed that both packet counters started at zero when encryption began. In affected SSH modes, the counters carried over from the handshake. Researchers showed that initial encrypted messages could disappear without either peer noticing. OpenSSH added strict key exchange in response.
+
+Certora and Silo wrote 29 rules for the interest-rate model. The proof assumed utilization could never exceed 100%. Researcher kankodu found that the live contract could exceed that limit and calculate an inflated interest rate. Silo paid the bounty and reported that no users lost funds.
+
+[Silo’s disclosure](https://medium.com/silo-protocol/vulnerability-disclosure-2023-06-06-c1dfd4c4dbb8) · [Certora’s postmortem](https://medium.com/certora/silo-finance-post-mortem-3b690fffeb08) · [Original verification report](https://www.certora.com/reports/silo-report)
+
+Notional wrote a rule specifically to catch double-counted collateral. A mistake in the rule made it true for every possible state, including the one where the contract counted collateral twice. A researcher reported the bug. Notional announced a 100,000 NOTE bonus on top of the $1 million bounty. Certora reran the corrected rule against the old code and caught the error.
+
+[Notional’s payout report](https://blog.notional.finance/critical-bug-payout-report/) · [Certora’s postmortem](https://www.certora.com/blog/post-mortem-analysis-of-the-notional-finance-vulnerability)
+
+An AWS C Common proof checked whether addition would overflow when it was meant to check multiplication. The proof allowed just two input values, for which the incorrect assertion passed. Researchers removed the restriction and found a counterexample. AWS corrected the assertion.
+
+Yxv6 accepted a rename that should have failed. After a crash, an already-saved directory, its subdirectory and a file were gone. The researchers also found a file that recovered with the wrong length. The developers confirmed both bugs and traced them to the unverified FUSE wrapper.
+
+Maker’s Multi-Collateral Dai bounty program found three high-severity bugs and one critical bug. Two involved contracts interacting, including emergency shutdown and collateral auctions. Maker listed the shutdown and auction modules among the contracts it had formally verified and said it would update past proofs using the findings. The $90,000 was the total across all four reports.
+
+Nir Drucker and Shay Gueron found a gap in the security proofs for TLS 1.3 with an external pre-shared key. When one endpoint used that key as both a client and a server, it could complete a handshake with itself while believing it had authenticated its peer. They demonstrated the behavior in OpenSSL.
+
+OCB2 was a standardized encryption scheme with a published mathematical security proof. Cryptographers found a mistake in the proof and showed that a forged message could pass authentication. ISO subsequently removed OCB2 from its authenticated-encryption standard.
+
+CrashMonkey found that a file could come back empty after a data sync. FSCQ’s maintainer explained that the proved specification allowed the old file length. In separate tests, the Hydra team saw a synced directory entry disappear when two kinds of writes were mixed. The maintainer disabled one write path because the proof did not cover their interaction.
+
+[The Hydra study, figures 20 and 21](https://seulbae-security.github.io/pubs/hydra-tos20.pdf) · [The maintainer’s fix](https://github.com/mit-pdos/fscq/commit/97b50eceedf15a2c82ce1a5cf83c231eb3184760)
+
+The WPA2 handshake proofs established who shared a key and that the key stayed secret. They left out what happened when a device installed the same key twice. Mathy Vanhoef and Frank Piessens showed that this could expose traffic even while the negotiated key remained secret.
+
+Chapar assumed reliable message delivery. In tests, duplicate packets let a client see a reply without seeing the request that caused it. Researchers found 16 bugs across three research prototypes, Chapar, IronFleet, and Verdi.

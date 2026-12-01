@@ -1,126 +1,37 @@
-Proposals implemented for the next Go release, proposals accepted
-    but not implemented yet, and proposals likely to be accepted soon.
+A physical power switch has a problem, however – it cuts off the power immediately and indiscriminately, without giving the system time to cleanly shut everything down, write everything to disk, park its drive heads, and so on.
 
-[Implemented](https://antonz.org/go-proposals/#next)
-[Accepted](https://antonz.org/go-proposals/#accepted)
-[Likely accept](https://antonz.org/go-proposals/#likely-accept)
-[Expand all](https://antonz.org/all/)
+So, computers slowly migrated to “power-[by-wire](https://en.wikipedia.org/wiki/Fly-by-wire),” if you will. Just like pressing the keys on the keyboard was no longer physically moving the typebars and only sending signals to the CPU, the power button was now also sending just a simple signal, allowing the computer to get ready for the night. It was only after all the necessary clean up that the computer would talk to the power supply and shut itself down to a minimal power state, where the only energy it would be spending was checking for the power button to be pressed again for next morning’s wake up.
 
-## Go 1.28 25 proposals
+![](https://unsung.aresluna.org/this-message-has-been-on-the-screen-for-almost-two-hours-now/_media/this-message-has-been-on-the-screen-for-almost-two-hours-now/7.2096w.avif)
 
-Already merged and almost certain to ship.
+Shutting down was now just as much software as it was previously hardware, and we know software has problems. So there had to be a failsafe, and the failsafe was designed this way: if you *held* the power button for 4 seconds, the machine would just shut down at that point. This was still software, but software directly on your motherboard, which was a lot more resilient: it could not fail and ignore your power button the same way Windows could when it was preoccupied dealing with some blue screen or another problem.
 
-#### [Report missing Err calls after bufio.Scanner and sql.Rows loops](https://antonz.org/p/17747/)
+I believe that delay grew over time to be about 10 seconds. But more recently, a new state appeared:
 
-#### [Add flag iterators](https://antonz.org/p/65675/)
+![](https://unsung.aresluna.org/this-message-has-been-on-the-screen-for-almost-two-hours-now/_media/this-message-has-been-on-the-screen-for-almost-two-hours-now/8.2096w.avif)
 
-#### [Add Grow to presize an existing map](https://antonz.org/p/81698/)
+In case you cannot read it, it says “Please release the power button. We just need a few more seconds to shut down.”
 
-#### [Add text marshaling to HardwareAddr and IPMask](https://antonz.org/p/29678/)
+This is how I understand it: Windows now gets a signal whenever the user holds the power button. It knows that after 10 or however many seconds, the power will be cut off, no negotiation. So if it knows it won’t finish its jobs by ten seconds, it *pleads* with the user to stop pressing the button.
 
-#### [Add MustParse function that panics on invalid URLs](https://antonz.org/p/79946/)
+I have seen different explanations for it – some people say it’s only on some machines, or only for developers, to save enough debugging information and perform a clean shutdown.
 
-#### [Add iterator versions of regexp FindAll methods and Split](https://antonz.org/p/61902/)
+I’m not sure, because I have also seen a [new failure mode](https://www.justanswer.com/laptop/u3q2t-microsoft-laptop-stuck-shutdown-message.html):
 
-#### [Add a memory profile type](https://antonz.org/p/79179/)
+> My Microsoft Laptop is displaying an error that says, “Please release the power button. We need a few more seconds to shut down. 0% complete.” I was attempting a hard reboot because the keyboard wasn’t functioning. That typically resolves the issue, but I couldn’t get it to shut down. I must have held the power button down and then received that message. This message has been on the screen for almost two hours now. How can I resolve this?
 
-#### [Restrict integer-to-string conversions to byte and rune](https://antonz.org/p/3939/)
+The answer is: do not listen to your computer, and keep holding.
 
-#### [Add sharded Counter type for scalable concurrent counting](https://antonz.org/p/80645/)
+I am not sure if I have a point here. I just thought it was a fascinating example of a growing complexity of what once was a simple thing.
 
-#### [Add Subtest to run a subtest in a synctest bubble](https://antonz.org/p/77320/)
+I also found the machine saying “please release the power button” to be a wild user interface string. You can find all sorts of photos online of this state – they cannot be screenshots at this point – and they have this positively haunting, almost horror-like quality:
 
-#### [Stop converting plain quotes to smart quotes in doc comments](https://antonz.org/p/76975/)
+![](https://unsung.aresluna.org/this-message-has-been-on-the-screen-for-almost-two-hours-now/_media/this-message-has-been-on-the-screen-for-almost-two-hours-now/9.2096w.avif)
 
-#### [Deprecate the unused ImportDirectory type](https://antonz.org/p/81594/)
+![](https://unsung.aresluna.org/this-message-has-been-on-the-screen-for-almost-two-hours-now/_media/this-message-has-been-on-the-screen-for-almost-two-hours-now/10.2096w.avif)
 
-#### [Move analysis framework types into the standard library](https://antonz.org/p/82465/)
+![](https://unsung.aresluna.org/this-message-has-been-on-the-screen-for-almost-two-hours-now/_media/this-message-has-been-on-the-screen-for-almost-two-hours-now/11.2096w.avif)
 
-#### [Deprecate ArchChar](https://antonz.org/p/75129/)
+Maybe a potential lesson in here: If at some point you have to add a “please release the power button” function, perhaps it is time to step back and re-think the whole idea.
 
-#### [Add deprecated ResolveFile to apply object resolution after parsing](https://antonz.org/p/79802/)
-
-#### [Add CommonUnderlying function to report a type's shared underlying type](https://antonz.org/p/60994/)
-
-#### [Add StrictlyComparable function](https://antonz.org/p/72059/)
-
-#### [Add NewTypeParamList and NewTypeList constructors](https://antonz.org/p/79603/)
-
-#### [Add Scope.Objects iterator](https://antonz.org/p/80449/)
-
-#### [Add FMA32 for single-precision fused multiply-add](https://antonz.org/p/82653/)
-
-#### [Mark DNSConfigError as deprecated](https://antonz.org/p/63118/)
-
-#### [Add Server.HandleRequest to apply server processing to external requests](https://antonz.org/p/77441/)
-
-#### [Add MethodQuery constant for the HTTP QUERY method](https://antonz.org/p/80058/)
-
-#### [Add Landlock sandboxing and NoNewPrivs to SysProcAttr on Linux](https://antonz.org/p/68595/)
-
-## Accepted 22 proposals
-
-Accepted, not implemented yet. Most land in the next one or two releases.
-
-#### [Support expectations for related information in want comments](https://antonz.org/p/75800/)
-
-#### [Add sorted Map and Set types ordered by key (experimental)](https://antonz.org/p/60630/)
-
-#### [Add generic collection packages (experimental)](https://antonz.org/p/80590/)
-
-#### [Add generic Set with custom hashing and equality (experimental)](https://antonz.org/p/80584/)
-
-#### [Add Deprecated function to parse deprecation notices in doc comments](https://antonz.org/p/80118/)
-
-#### [Add generic Map with custom hashing and equality (experimental)](https://antonz.org/p/69559/)
-
-#### [Add a generic Set type (experimental)](https://antonz.org/p/69230/)
-
-#### [Separate compiler export data from the format used by tools](https://antonz.org/p/79427/)
-
-#### [Deprecate and remove execabs in favor of os/exec](https://antonz.org/p/64047/)
-
-#### [Add goroutine labels identifying the running test](https://antonz.org/p/75047/)
-
-#### [Add a unified SignerV2 API to the ssh package](https://antonz.org/p/74424/)
-
-#### [Add new options to Windows SysProcAttr](https://antonz.org/p/80415/)
-
-#### [Make Transport.CancelRequest a no-op](https://antonz.org/p/79040/)
-
-#### [Add atomic Max and Min operations](https://antonz.org/p/63999/)
-
-#### [Allow documentation examples with any function signature](https://antonz.org/p/79808/)
-
-#### [Add Same function to report whether two maps are identical](https://antonz.org/p/78456/)
-
-#### [Set vcs.modified only when changes affect the build](https://antonz.org/p/77897/)
-
-#### [Define a policy for deprecating and removing GODEBUG settings](https://antonz.org/p/76163/)
-
-#### [Disallow the bare ... package pattern in module mode](https://antonz.org/p/78387/)
-
-#### [Add portable, vector-size agnostic simd package (experimental)](https://antonz.org/p/78902/)
-
-#### [Allow QUIC to use a tls.Config with MinVersion below TLS 1.3](https://antonz.org/p/77631/)
-
-#### [Add GoMod, Dir, and other module fields to analysis.Module](https://antonz.org/p/73878/)
-
-## Likely accept 4 proposals
-
-In the final comment period: expected to be accepted unless new concerns come up.
-
-#### [Add named security profiles to tls.Config](https://antonz.org/p/79043/)
-
-#### [Add explicit query parsing and parsing limits](https://antonz.org/p/82173/)
-
-#### [Graduate simd and simd/archsimd out of GOEXPERIMENT](https://antonz.org/p/83009/)
-
-#### [Check server certificates against a local UPKI revocation cache](https://antonz.org/p/82402/)
-
-## Email digest
-
-Weekly digest of accepted and implemented proposals, sent to the email group.
-        [Join the group](https://groups.google.com/g/go-proposals)
-        (requires a Google account) or send an email to
-        [subscribe](mailto:go-proposals+subscribe@googlegroups.com).
+Personally? I prefer my machines to [go the other way](https://en.wikipedia.org/wiki/Useless_machine).

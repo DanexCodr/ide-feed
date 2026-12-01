@@ -1,121 +1,268 @@
-Implementors of cryptographic libraries face complicated trade-offs. Some of the most challenging trade-offs are between performance, security and verifiability, complexity, and cross-platform support. For example, writing in assembly is great for performance, but makes code hard to review and ensure correctness. Similarly, writing in a high level language makes it easier to avoid buffer overflows or undefined behavior, but makes it harder to ensure code is constant-time. These trade-offs, and the consequences of making poor choices around security and verifiability, are why development of cryptography libraries is so heavily discouraged. Verified Garbage is a new cryptography library we’ve developed which attempts to address these trade-offs – building on great ideas we’ve seen in other cryptography libraries.
+This blog post was supposed to be about the
+[Menger Sponge](https://en.wikipedia.org/wiki/Menger_sponge).
 
-The core of the Verified Garbage approach is to write everything in assembly, and then formally verify that the assembly has the properties we want (correctness, well-definedness, constant-timeness). This approach is inspired by AWS’s s2n-bignum library. Doing this at the scale of “every single algorithm, for every single ISA” is made possible through the use of LLMs, described in more detail below.
+I had come up with a clever strategy to use domain repetition – which is
+essentially free in implicit surfaces – to generate the fractal without an
+exponential blowup in element count.  There were a bunch of cool pictures, and
+each one linked to an interactive demo in [Halfspace](https://www.mattkeeter.com/projects/halfspace).
 
-Verified Garbage starts with writing Lean specifications for cryptographic algorithms (such as AES-GCM or X25519). We also write specifications for CPU instruction sets, modeling their instructions and behaviors. Finally, we write assembly to implement each algorithm for each architecture, and formally prove that under that ISA the assembly is equivalent to the specified algorithm and also constant time.<sup>[1](https://verified-garbage.dev/posts/announcing-verified-garbage/#fn:1)</sup> This means that we can make the assembly arbitrarily sophisticated in pursuit of performance, because the formal verification ensures that it’s safe.
+Here's an example, so you know what you missed:
 
-The things that make Verified Garbage distinctive are:
+[![Picture of a sponge](https://www.mattkeeter.com/blog/2026-11-23-snowflake/sponge.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/sponge.html)
 
-1. The breadth of algorithms we support – we include support for every single cryptographic algorithm used by pyca/cryptography, all of them formally verified.
-2. The breadth of instruction sets we support – Verified Garbage runs on x86, x86-64, ARMv7, ARM64, PPC64le, and RISCV64.
-3. The extent to which we have been able to use this platform to ruthlessly optimize algorithms and achieve exceptional performance.
+You can **click this image** (and indeed every image in this blog post) to load
+the model in Halfspace.  I'd recommend doing so on a desktop; the Halfspace UI
+is un-suitable for phone screens and not optimized for touch interactions.
 
-## Benchmarks
+Anyways, the blog post was almost done, and I went to link to Inigo Quilez's
+[writeup on domain repetition](https://iquilezles.org/articles/sdfrepetition/).
+Down near the bottom of his writeup, he linked to another article titled
+["menger fractal - 2011"](https://iquilezles.org/articles/menger/).
+As luck would have it, this was exactly the same trick that I was writing up,
+some 15 years earlier.
 
-In order to assess performance, we have a benchmark suite that measures the performance of every algorithm in Verified Garbage, and we use this both to detect regressions and to compare ourselves with other libraries. We have also built a crypto provider for rustls – a Rust TLS library – and use the rustls benchmarks to measure end-to-end performance for real applications. What follows are a set of benchmark results for a set of representative benchmarks.
+With the original post scooped, I took it upon myself to use the same tricks on
+a different fractal – one which I had *planned* to leave as an exercise for the
+reader, because I didn't know how to do it!
 
-Benchmarks were performed on an AMD Ryzen 9 9950X running Ubuntu 26.04 pinned to one core, as well as an Apple M1 Max, running macOS 27. The OpenSSL we’re comparing with is 4.1.0, built from source. The AWS-LC we’re comparing with is 5.12.0 as bundled in aws-lc-rs 1.19.0.
+That fractal is, of course, the seasonally-appropriate [Koch Snowflake](https://en.wikipedia.org/wiki/Koch_snowflake):
 
-All numbers are throughput relative to a 1.0 baseline for OpenSSL. Please note that the relative performance of different cryptographic libraries can vary depending on the instruction set and which extensions a given CPU supports. While we have done our best to ensure consistently good performance in Verified Garbage, the data presented here (x86-64 and ARM64, with modern extensions) does represent a target for which we have spent the most time and energy optimizing.
+[![Picture of four snowflakes](https://www.mattkeeter.com/blog/2026-11-23-snowflake/snowstorm.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/snowstorm.html)
 
-### ML-KEM
+Let's spell out the rules of the game.
 
-![ML-KEM throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-kem-ryzen-9950x.png)
+Our goal is to come up with a function which takes a position `(x, y)` and
+returns a signed value: negative for points inside the snowflake, and positive
+for points outside the snowflake.
 
-![ML-KEM throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-kem-m1-max.png)
+The function should be **closed-form**: there should be no recursion, looping,
+or reliance on short-circuiting conditionals. The function can be built from a
+reasonable set of arithmetic operations: addition, subtraction, multiplication,
+modulo, minimum, maximum, etc.
 
-### ML-DSA
+We will assume that the function is being evaluated with common subexpression
+elimination, i.e. once you've computed a subexpression once, you can use it
+again for free elsewhere in the function.
 
-![ML-DSA throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-dsa-ryzen-9950x.png)
+(All of these conditions come from the design of the
+[Fidget implicit kernel](https://www.mattkeeter.com/projects/fidget))
 
-![ML-DSA throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ml-dsa-m1-max.png)
+Most importantly, the function should be **linear in complexity** with the
+number of levels in the snowflake.  It's a CS 101 exercise to write a recursive
+fractal generator, where the function calls itself four times to produce the
+division into four line segments.  Such an construction has `O(4^N)` complexity,
+which is (to use a technical term) Very Bad; our target is `O(N)`.
 
-### ECDH
+If this sounds like fun, I would strongly encourage you to try it yourself –
+it's a surprisingly interesting exercise!  To get you started, here's a baseline
+implementation, which implements the Very Bad recursive strategy (click to edit
+it in Halfspace):
 
-![X25519 and ECDH throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdh-ryzen-9950x.png)
+[![Picture of a snowflake built from many triangles](https://www.mattkeeter.com/blog/2026-11-23-snowflake/bad_recursion.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/bad_recursion.html)
 
-![X25519 and ECDH throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdh-m1-max.png)
+None of this is particularly well documented (the scripting language is
+[Rhai](https://rhai.rs)!), but you should be able to poke around and figure out
+how things work; I have great faith in the intelligent and attractive readers of
+my blog.
 
-### ECDSA
+### Hexagons are the bestagons
 
-![ECDSA throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdsa-ryzen-9950x.png)
+Not being sure where to start, I did notice one deficiency in the existing
+distance field: there are cracks between the triangles.  The visualization shows
+inside/outside based on color: blue is inside, orange is outside, and the
+boundary ("isosurface") is shown in white.  We are just sticking triangles
+together, so there are a bunch of zero-area cracks.
 
-![ECDSA throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/ecdsa-m1-max.png)
+Butt joints are a common antipattern in modeling with distance fields: they have
+a distance value of zero, so it's ambiguous whether the crack should be treated
+as inside or outside the model.  There are
+[strategies](https://www.mattkeeter.com/blog/2017-05-13-implicit-zeros/), but it's nicer to just not do
+that in the first place.
 
-### RSA PKCS#1
+For our first fix, we'll instead note that we can replace pairs of little
+triangles with a single larger triangle:
 
-![RSA PKCS#1 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pkcs1-ryzen-9950x.png)
+[![Picture of a snowflake built with hexagonally-arranged triangles](https://www.mattkeeter.com/blog/2026-11-23-snowflake/hexagons.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/hexagons.html)
 
-![RSA PKCS#1 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pkcs1-m1-max.png)
+Notice that each green and blue triangle has two ears poking out, and each
+one replaces two smaller triangles in the original model.
 
-### RSA PSS
+The core transform here is `hexify`, which scales and copies its input six times:
 
-![RSA PSS throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pss-ryzen-9950x.png)
+```rust
+fn hexify(s) {
+    union([
+        s.remap(x * 3, -y * 3 + 2, z),
+        s.remap(x * 3,  y * 3 + 2, z),
+        s.remap(x * 3 + sqrt(3), -y * 3 - 1, z),
+        s.remap(x * 3 - sqrt(3), -y * 3 - 1, z),
+        s.remap(x * 3 - sqrt(3),  y * 3 - 1, z),
+        s.remap(x * 3 + sqrt(3),  y * 3 - 1, z),
+    ]) / 3
+}
+```
 
-![RSA PSS throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rsa-pss-m1-max.png)
+This eliminates the butt joints, although the distance field is far from
+perfect:
 
-### AES-128-GCM
+[![Picture of a snowflake distance field, with no zero-thickness cracks](https://www.mattkeeter.com/blog/2026-11-23-snowflake/nobutt.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/nobutt.html)
 
-![AES-128-GCM throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/aes-128-gcm-ryzen-9950x.png)
+We've still got an obvious exponential complexity: each call to `hexify`
+multiples the element count by 6.  What else can we do?
 
-![AES-128-GCM throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/aes-128-gcm-m1-max.png)
+### Time for repetition
 
-### ChaCha20Poly1305
+It's at this point that I made an interesting observation: if we include the
+center in the `hexify` transform, those triangles form a subset of an infinite
+tiling:
 
-![ChaCha20-Poly1305 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/chacha20-poly1305-ryzen-9950x.png)
+[![Picture of triangles repeating forever, which coincide with the level-two triangles in the snowflake](https://www.mattkeeter.com/blog/2026-11-23-snowflake/tiled.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/tiled.html)
 
-![ChaCha20-Poly1305 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/chacha20-poly1305-m1-max.png)
+The light blue level-2 triangles in our snowflake are a subset of an
+infinitely-repeating pattern of darker blue tiles.  This is *great news*!
+Infinite repetitions are easy to construct using implicit surfaces using the
+modulo operator: in this case, we build the triangles from a repeating
+horizontal bar cutout:
 
-### SHA256
+```rust
+let ycut = (((y + 0.5) % 1) - 0.5).abs() - 1/6.;
+let cut = union(ycut, rotate(ycut, 120), rotate(ycut, 240));
+```
 
-![SHA-256 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/sha256-ryzen-9950x.png)
+[![Repeated cyan-magenta-yellow bars, with triangles in their negative space](https://www.mattkeeter.com/blog/2026-11-23-snowflake/cmyk.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/cmyk.html)
 
-![SHA-256 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/sha256-m1-max.png)
+The triangles are in the negative space between bars.
 
-### HMAC-SHA256
+Using modulo gives us an infinitely field of triangles in `O(1)` expression
+terms.  We can then build our level-N triangles by simply scaling the triangle
+pattern:
 
-![HMAC-SHA-256 throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/hmac-sha256-ryzen-9950x.png)
+[![More repeated triangles](https://www.mattkeeter.com/blog/2026-11-23-snowflake/many.png)](https://www.mattkeeter.com/projects/halfspace/demo/#model=ZmxhaAEAAACxmDwA4CyMHR81-xTHCARLeFVW6qxqb_ZJTmR-4hqoDJ45JGfkc8KqTkR0tJLlu0mcZhrCRfCpw9IXSRa_X7v4P029FELWqJXU3sy-PU2IWvRFtVlIJELmGmI2pOkbNSUJXCFW3TbsIVwCcDH5AIIR-iDeZU1MGLyeC8MeojsgEyQA4m2A2Ambcp43nrwJDOhAQqBLjqBTMmFENvcChIiuBvREEzkR3BAH4J6RPoXQBL2HeS6U0RMF9Nc3nLDY5qotdSlz2CF_EYaeDv2QT-EosE_sZK0_pe4NHlPjRF8Kfetvns0XvFQb6lBaN4qdx6Uto7CZmEHQZsEcdjXmxUvCWZfOuHTWpZRLwC8Zq0_1cae_Dw15wfmg4U7YKXa8eAYQ2urFyXxiyq0-aBFdIHYCZWKRsW3aCrUrZUFYdX7RGYXQcX_e46RRNBX-mjaURN2tMR6kuHM6IiJbC0uuuHDAhSssOyoDo8jkGxfBzpMxaHvzwp1lWAQJQcAMiJ2YS6WMa3K3yePruMGWiQopPCreUGgJV_sh9GraooCv3BBHM2U0SkYFXRpSt9J2CazaOd5jHH_CIz6P07V1R_6vp0idvcfBg75P_6uMRJwgNrSlecVUNgOQxyMn1kU2Cmcztm6XS45mNBWMjWcCJPIe_AkFwd_a5IBWeRoptcqAEoxG0KQn9eiPx5yrrMfE7piu58YgN77QEG6LAkEznlu4GOEupC9yW55rVJWUzLKF2p7eQAXvdgPvE6k33RpNolRf_6YqY78qww2onFeRJy6UTJ6nC-k69iRQu2-BKHqARsrF6W9J_4WB2kf-s0IjOkCz0U6sZjN3nKVGVp9u9bitcGdiHM_qdLb1Dcq6Bnp7fJQUAWj2ZVP1kXMxYfNUgEkkVOBrz1DA9t52UX-NBW-Cp0LvoL5bFznSfsOhBDX2qgaFE2i-EQkCsZSWlp4R3uCQFl_EF2gkFyECmsV-CCBoq9yVoUMDIIujhO2oxfZBiaMc83dDOkZG_kECLHdxNM-56GQ9hODo3cIg)
 
-![HMAC-SHA-256 throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/hmac-sha256-m1-max.png)
+Each level of the pattern is `O(1)`, so this meets our `O(N)` specification.
 
-### Rustls TLS 1.3 handshakes (baseline is AWS-LC, not OpenSSL)
+And voila!  We have constructed our snowflake!
 
-![rustls TLS 1.3 handshake throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-handshake-ryzen-9950x.png)
+### Sweeping up the snowstorm
 
-![rustls TLS 1.3 handshake throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-handshake-m1-max.png)
+Unfortunately, we have also constructed a veritable Cantor duststorm of
+miscellaneous triangles, which is obvious in the black-and-white rendering:
 
-### Rustls TLS 1.3 bulk data (baseline is AWS-LC, not OpenSSL)
+[![A black-and-white image of the above, with many triangles outside the snowflake](https://www.mattkeeter.com/blog/2026-11-23-snowflake/dust.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/dust.html)
 
-![rustls TLS 1.3 bulk data throughput on AMD Ryzen 9 9950X](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-bulk-ryzen-9950x.png)
+How can we preserve only the central snowflake?  
 
-![rustls TLS 1.3 bulk data throughput on Apple M1 Max](https://verified-garbage.dev/assets/announcing-verified-garbage/rustls-bulk-m1-max.png)
+This is where things start to get *sneaky*.
 
-## Conclusion
+Remember, each of these triangles is a **distance field**.  We can dilate the
+distance field by subtracting an offset.  Here's what that looks like on our
+original star, showing two offsets:
 
-We accomplish all of this through the use of LLMs. Given our formal verification scaffolding, we can let LLMs run wild, implementing sophisticated optimizations, with complete confidence in the correctness of the assembly.
+[![A six-pointed star with two offsets](https://www.mattkeeter.com/blog/2026-11-23-snowflake/dilated.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/dilated.html)
 
-That said, the correctness of the library depends on the correctness of the specifications we have for cryptographic algorithms and ISAs. Unlike the assembly and proofs, which are formally verified and thus do not require review, these specifications form our trusted computing base and must be hand-reviewed to establish correctness. Our specifications were also written by LLMs, and then reviewed by humans. This project represents two independent observations: 1) that *given* a TCB, LLMs are incredibly effective at hill-climbing improving performance and then formally verifying the validity of those optimizations, 2) that we’re able to build that TCB and then turn it into a useful library.
+This suggests a strategy: at each level, construct a "safe zone" by offsetting
+the previous level, then clip the infinitely-repeating triangles against that
+zone.  Here's an example showing the safe zone (in dark red) for the level-1
+triangles:
 
-We know that many are likely to be skeptical of a new cryptography library – perhaps particularly one whose development involved heavy use of LLMs. As long-time maintainers of widely-used cryptographic libraries, this library reflects our best ideas for how to build a trustworthy cryptography library. That said, this is a new library, and it is ultimately an experiment in whether this approach is an effective one, and it will benefit from time and feedback.
+[![A six-pointed star with an offset in darker red, mostly clipping the smaller green triangles](https://www.mattkeeter.com/blog/2026-11-23-snowflake/clipped.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/clipped.html)
 
-If you find Verified Garbage interesting, we have packaged it as a Rust library, which you can find on [https://crates.io/crates/verified-garbage](https://crates.io/crates/verified-garbage) (`cargo add verified-garbage`). We’ve also built a rustls provider ([https://crates.io/crates/rustls-verified-garbage](https://crates.io/crates/rustls-verified-garbage)), which lets you use Verified Garbage’s crypto in TLS.
+If you look carefully, you can see that this **almost works**: it exactly
+preserves the next-level green triangles in the snowflake.  Unfortunately, the
+dilation also catches a fraction of next-level triangles elsewhere in the
+tiling.
 
-Finally, this library would not exist without innumerable sources of inspiration. In particular we want to recognize, AWS’s s2n-bignum, Joe Birr-Pixton’s graviola, Bobby Powers, and the many people we’ve spoken to about ideas like these over the years at events like Real World Crypto and the High Assurance Cryptography Software Workshop (HACS).
+Here's what it looks like after a few rounds of recursion:
 
-## What’s next?
+[![Very nearly a correct snowflake](https://www.mattkeeter.com/blog/2026-11-23-snowflake/almost.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/almost.html)
 
-First, we plan to continue to obsessively optimize. There are a lot of algorithms, and a lot of architectures, and our goal is to have the fastest implementation possible for every single one of them on every single CPU.
+It looks *interesting*, but not quite what we want!
 
-Second, we want to find ways to bolster trust in our TCB. We’re interested in a number of possible approaches to do this, including potentially replacing our LLM authored specifications with community maintained, human authored, specifications for cryptographic algorithms.
+The final fix relies on the distance field itself: we want the dilation of the
+field from triangle corners to be slower than from the sides.  We can construct
+such a field by taking the intersection of the triangle with a high-gradient
+circle:
 
-But most importantly, we’re interested in hearing from potential users on what would make this library valuable for them? What would it take for you to use this?
+[![Triangles showing different fields](https://www.mattkeeter.com/blog/2026-11-23-snowflake/circle.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/circle.html)
 
-## Frequently Asked Questions
+The dilation of this shape doesn't hit the green triangles:
 
-Q. What’s with the name?  
+[![Triangle with dilation not hitting other triangles](https://www.mattkeeter.com/blog/2026-11-23-snowflake/good_dilation.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/good_dilation.html)
 
-A. It’s an ironic take on the classic Charles Babbage quip, “On two occasions I have been asked, ‘Pray, Mr. Babbage, if you put into the machine wrong figures, will the right answers come out?’ I am not able rightly to apprehend the kind of confusion of ideas that could provoke such a question.”, better known as “garbage in, garbage out”, crossed with the reality that many would consider this library to be slop.
+Using this as the basis for recursing, at last, our snowflake is correct!
 
-Q. You both maintain the pyca/cryptography library, do you plan to replace its use of OpenSSL?  
+[![A correct snowflake](https://www.mattkeeter.com/blog/2026-11-23-snowflake/final.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/final.html)
 
-A. Not at the moment. But it’s certainly a question that’s on our minds. Before we’d consider it, we have a lot of work to do – both technical and social – to ensure that a transition like that would be seamless for users. It’s not a step we’d take lightly, and if we do get to that point where we’re ready to consider it, you’ll hear about it.
+### Thinking with portals
+
+This achieves our initial goal, but is still slightly unsatisfying: the
+underlying distance field is very wonky (technical term).
+
+[![The distance field of the snowflake, which has widely varying gradients](https://www.mattkeeter.com/blog/2026-11-23-snowflake/wonky.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/wonky.html)
+
+The inner field is correct, but the outer field has widely varying gradients
+(shown by the spacing between the lines).
+
+After posting on social media, [Alexa Schor](https://alexaschor.com/) came up with
+an [elegant alternate design](https://bsky.app/profile/bsky.alexaschor.com/post/3n2i4u6nr4s2l)
+based on [Into the Portal: Directable Fractal Self-Similarity](https://alexaschor.com/into-the-portal/).
+
+The core idea here (adapted from her design) is using **reflections**, which
+construct the union of a shape and its reflection without *fully copying
+the shape*.  We can use reflections to revisit our earlier `hexify` function.
+
+Remember, `hexify` is used to construct six copies of the model at different
+points in space:
+
+```rust
+fn hexify(s) {
+    union([
+        s.remap(x * 3, -y * 3 + 2, z),
+        s.remap(x * 3,  y * 3 + 2, z),
+        s.remap(x * 3 + sqrt(3), -y * 3 - 1, z),
+        s.remap(x * 3 - sqrt(3), -y * 3 - 1, z),
+        s.remap(x * 3 - sqrt(3),  y * 3 - 1, z),
+        s.remap(x * 3 + sqrt(3),  y * 3 - 1, z),
+    ]) / 3
+}
+```
+
+We can instead write `hexify` in terms of a `fold` operation, which performs a
+combined reflection + union across a particular axis:
+
+```
+fn fold(x, y, angle) {
+    let nx = -sin(angle);
+    let ny =  cos(angle);
+    let dist = x * nx + y * ny; // dot product
+    let offset = max(dist, 0);
+    [x - 2 * offset * nx, y - 2 * offset * ny]
+}
+
+fn hexify(shape) {
+    let f0 = fold(x,         y,  120 * PI/180);
+    let f1 = fold(f0[0], f0[1], -120 * PI/180);
+    let f2 = fold(f1[0], f1[1],  120 * PI/180);
+    shape.remap(x * 3, y * 3 - 2, z) // scale and transform
+         .remap(f2[0], f2[1])        // six-fold reflection
+         / 3                         // normalize distance field
+}
+```
+
+The core thing to observe here is that we are only creating a single modified
+shape, instead of six transformed copies.  Repeated applications of `hexify`
+are each `O(1)` in additional terms, thanks to common subexpression elimination.
+
+With a little more tweaking, this produces the Best Possible Snowflake:
+
+[![Picture of a snowflake with both black-and-white and distance field views.  The distance field is perfectly Euclidean](https://www.mattkeeter.com/blog/2026-11-23-snowflake/best.png)](https://www.mattkeeter.com/blog/2026-11-23-snowflake/models/best.html)
+
+Please admire the fact that the field is an
+[Exact SDF](https://bsky.app/profile/mattkeeter.com/post/3loqglbjuak2n): it has
+the same gradient everywhere, and that gradient always points directly to the
+nearest point on the surface, both inside and outside the shape.  What a lovely
+construction; thank you to Alexa for the suggestion!
+
+That's all I've got for now;
+as always, feel free to [say hi](https://www.mattkeeter.com/about#contact) if you've got your own
+improvements on the design!

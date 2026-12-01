@@ -1,9 +1,111 @@
-We provide an overview of PostgreSQL 19, highlighting its major performance enhancements, administrative controls and developer features introduced in the November 2026 release. PostgreSQL 19 was delayed from its usual September to mid October release window until November 19, primarily because rapid advancements in large language models (LLMs) led to a massive surge in newly discovered bugs and security vulnerabilities. Several new frontier AI models were released after April's feature freeze of PostgreSQL. These models proved far more capable at analyzing PostgreSQL's complex C codebase and uncovered a large number of deep-seated logic bugs in both newly committed patches and decades old code. As a result, commits to the release branch jumped by more than 60% compared to the previous year and back patched fixes to prior stable branches rose by over 74%. Even when AI tools drafted fixes, human committers still had to review, verify and commit every change, creating a major bottleneck because the number of maintainers did not grow to match the doubled volume of submissions per committer. Nevertheless, the eagerly-awaited release is finally here, and is a practical release focused on operational control, maintenance efficiency, replication and developer ergonomics. Here are its key features: **1\. Workload management and maintenance** REPACK and REPACK (CONCURRENTLY): PostgreSQL 19 introduces the REPACK command to reclaim disk space and optionally reorder table data using an index, unifying and replacing VACUUM FULL and CLUSTER (which remain available for compatibility). With the CONCURRENTLY option, PostgreSQL rebuilds the table while normal reads and writes continue, taking only a brief exclusive lock at the end to swap the files. Smarter autovacuum: Autovacuum can now vacuum table indexes in parallel, controlled by the autovacuum_max_parallel_workers setting. It also adds a configurable scoring system to prioritize which tables need vacuuming or analyzing most urgently, which can be inspected via the pg_stat_autovacuum_scores view. **2\. Query Planning and Performance** Query plan stability: Two new contrib modules, pg_plan_advice and pg_stash_advice, let administrators stabilize or adjust query plans (such as join order, join method and scan method) without modifying application SQL. pg_plan_advice generates and applies plan advice, while pg_stash_advice stores it by query ID and applies it automatically when matching queries are planned. Compression defaults: On builds with LZ4 support, lz4 replaces pglz as the default TOAST compression method. Setting wal_compression to on also now selects the best available compression algorithm instead of defaulting to pglz. **3\. Replication and high availability** WAIT FOR LSN: The new WAIT FOR LSN command lets a session on a read replica pause until the standby has replayed the write ahead log (WAL) up to a specific log sequence number (LSN). This prevents stale reads immediately after a write on the primary without requiring synchronous replication or application side polling Simpler logical replication: When wal_level is set to replica, creating the first logical replication slot automatically raises effective_wal_level to logical, eliminating the need for a server restart **4\. Developer experience and SQL** INSERT ... ON CONFLICT DO SELECT: This addition provides a clean get or create pattern that returns conflicting existing rows via RETURNING without performing a dummy update or requiring a second query. IGNORE NULLS in Window functions: The lead(), lag(), first_value(), last_value() and nth_value() window functions now accept IGNORE NULLS and RESPECT NULLS. COPY enhancements: COPY TO can now export data directly in JSON format (including as a single JSON array with FORCE_ARRAY) and supports partitioned tables. COPY FROM adds ON_ERROR SET_NULL to convert invalid input values to NULL, supports skipping multiple header lines and uses SIMD CPU instructions to accelerate text and CSV imports. Additional functions and types: SQL/JSON path expressions gain string methods such as btrim(), lower(), upper(), replace() and split_part(). The random(min, max) function now supports date, timestamp and timestamptz ranges and a new 64-bit unsigned oid8 data type is included. Finally, **new monitoring views and EXPLAIN options:** PostgreSQL 19 adds pg_stat_lock, pg_stat_recovery, pg_stat_autovacuum_scores and pg_stat_progress_repack. EXPLAIN (ANALYZE, IO) and auto_explain.log_io report asynchronous I/O activity and full page image WAL bytes are now reported in pg_stat_wal, EXPLAIN (ANALYZE, WAL) and vacuum/analyze log. The next version, Postgres 20, as already highlighted sits on top of the core bottleneck during the PostgreSQL 19 cycle with patch submissions per committer more than doubling while the number of committers barely growing and at the same time frontier AI models uncovering waves of security vulnerabilities. Thus the community has made plans to adjust for it that include shifting to a more frequent minor release schedule, every 1.5 to 2 months, so fixes for AI discovered issues reach users faster and that developer workload is more evenly paced , and expanding the committer pool. Will those made any difference? Only time can tell. Till next time...
+If you've not visited I [ Programmer](<https://www.i-programmer.info/i-programmer-weekly/246-i-programmer-weekly-2026/18789-april-week-1.html>) before, this Weekly Digest gives you a taster. It has links to the latest feature articles and our wide ranging [ news](<https://www.i-programmer.info/i-programmer-weekly/246-i-programmer-weekly-2026/18789-april-week-1.html>) with its mix of analysis and comment. It also lists the week's addition to Book Watch Archive. To receive this digest automatically by email, sign up for our weekly [ newsletter. ](<https://www.i-programmer.info/register.html>) **November 19 - 25, 2026** | 
 
-#### More Information
+### Featured Articles  
 
-[PostgreSQL 19 Release Notes](<https://www.postgresql.org/about/news/postgresql-19-released-3449/>)
+---  
 
-#### Related Articles
+* * *
 
-[pg_pinecone-Brings Pinecone Into Postgres](<https://www.i-programmer.info/news/84-database/19303-pgpinecone-brings-pinecone-into-postgres.html>) [PostgreSQL 18 Released - What's New?](<https://www.i-programmer.info/news/84-database/18383-postgresql-18-released-whats-new.html>) __ To be informed about new articles on I Programmer, sign up for our [weekly newsletter](<https://www.i-programmer.info/edit-profile.html?layout=form>),[ ](<https://s3.amazonaws.com/com.alexa.toolbar/atbp/hfdfGO/download/index.htm>)subscribe to the [RSS feed](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=3&format=raw>) and follow us on [Facebook](<http://www.facebook.com/pages/iProgrammer/127140977307932#%21/pages/iProgrammer/127140977307932?v=wall>) or [Linkedin](<http://www.linkedin.com/company/i-programmer>). [](<https://amzn.to/4iJFqTH>)
+[ Deep C Dives: Expressions Some Oddities ](<https://www.i-programmer.info/programming/111-cc/19304-deep-c-dives-expressions-some-oddities.html>)   
+24 Nov  |  Mike James    
+[ ](<https://www.i-programmer.info/programming/111-cc/19304-deep-c-dives-expressions-some-oddities.html>) Expressions, you have been using them since you started programming and even before but they deserve more of your attention. Come and meet some oddities in C. <ASIN:B09FTLPTP9>  
+
+* * *
+
+[ The Goto, Spaghetti and the Velociraptor ](<https://www.i-programmer.info/programming/72-theory/1332-goto-spaghetti-and-velociraptor.html>)   
+23 Nov  |  Mike James    
+[ ](<https://www.i-programmer.info/programming/72-theory/1332-goto-spaghetti-and-velociraptor.html>) What is it about the Goto that attracts velociraptors? Once you know, dino attack is the least thing on your mind! <ASIN:1871962722> <ASIN:B081YS81L7>  
+
+### Programming News and Views  
+
+* * *
+
+[ Pity The Mathematicians - AI Has Come For Them ](<https://www.i-programmer.info/news/105-artificial-intelligence/19307-pity-the-mathematicians-ai-has-come-for-them.html>)   
+25 Nov  |  Mike James    
+[ ](<https://www.i-programmer.info/news/105-artificial-intelligence/19307-pity-the-mathematicians-ai-has-come-for-them.html>) If you think programmers are having a rough time of it as AI extends its influence ever further in our realm, then spare a thought for the mathematicians who are suffering deeper cuts than us by far. We can view AI as our magic little helper, but they are faced with an existential crisis - what exactly is mathematics today?  
+
+* * *
+
+[ State of HTML 2026 Highlights Progressive Enhancement and AI ](<https://www.i-programmer.info/news/191-htmlcss/19308-state-of-html-2026-highlights-progressive-enhancement-and-ai.html>)   
+25 Nov  |  Sue Gee    
+[ ](<https://www.i-programmer.info/news/191-htmlcss/19308-state-of-html-2026-highlights-progressive-enhancement-and-ai.html>) The results of State of HTML 2026 survey are out, revealing how web developers balance standard HTML and CSS against JavaScript and their adoption of AI-assisted coding.  
+
+* * *
+
+[ Topcoat Rust Framework Released ](<https://www.i-programmer.info/news/182-frameworks/19306-topcoat-rust-framework-released.html>)   
+24 Nov  |  Kay Ewbank    
+[ ](<https://www.i-programmer.info/news/182-frameworks/19306-topcoat-rust-framework-released.html>) A Rust framework for building full-stack apps that prioritizes simplicity and productivity has been released by the Tokio team. Topcoat is described as a modular, batteries-included framework that uses server-side rendering, with reactivity added through cross-compiled Rust expressions rather than WebAssembly.  
+
+* * *
+
+[ The Microsoft SQL AI Migration Skills ](<https://www.i-programmer.info/news/90-tools/19305-we-the-microsoft-sql-ai-migration-skills-.html>)   
+24 Nov  |  Nikos Vaggalis    
+[ ](<https://www.i-programmer.info/news/90-tools/19305-we-the-microsoft-sql-ai-migration-skills-.html>) Easily plan and execute SQL Server migrations to Azure with the help of AI. New plugins package focused guidance for supported coding agents and development environments.  
+
+* * *
+
+[ PHP 8.6 Adds Partial Functions ](<https://www.i-programmer.info/news/98-languages/19302-php-86-adds-partial-functions.html>)   
+23 Nov  |  Kay Ewbank    
+[ ](<https://www.i-programmer.info/news/98-languages/19302-php-86-adds-partial-functions.html>) PHP 8.6 has been released. The yearly update adds partial function applications and default values for read-only properties. There's also a new clamp() function, a \Time\Duration class, and a new polling API. And of course it comes with all the fixes for PHP2Shell (as well as the related follow-up vulnerability, phpAfterShell), meaning you will not need to patch an older branch.  
+
+* * *
+
+[ pg_pinecone-Brings Pinecone Into Postgres ](<https://www.i-programmer.info/news/84-database/19303-pgpinecone-brings-pinecone-into-postgres.html>)   
+23 Nov  |  Nikos Vaggalis    
+[ ](<https://www.i-programmer.info/news/84-database/19303-pgpinecone-brings-pinecone-into-postgres.html>) pg_pinecone is an open source PostgreSQL extension that integrates vector search directly into PostgreSQL by building on the data types and query patterns developers already use.  
+
+* * *
+
+[ Amazon Has Your Robot Security Guard Ready To Go ](<https://www.i-programmer.info/news/169-robotics/19300-amazon-has-your-robot-security-guard-ready-to-go.html>)   
+22 Nov  |  Lucy Black    
+[ ](<https://www.i-programmer.info/news/169-robotics/19300-amazon-has-your-robot-security-guard-ready-to-go.html>) Perhaps we don't have to wait for a bipedal robot to implement something like robocop for household security. Amazon seems to have the solution, and at a reasonable price.  
+
+* * *
+
+[ Grand Theft Auto VI - Fantastic Or Frenzy? ](<https://www.i-programmer.info/news/85-humour-/19298-grand-theft-auto-vi-fantastic-or-frenzy.html>)   
+20 Nov  |  Lucy Black    
+[ ](<https://www.i-programmer.info/news/85-humour-/19298-grand-theft-auto-vi-fantastic-or-frenzy.html>) Is your office empty today? Are your co-workers asleep at their desks? If so, the release of **Grand Theft Auto VI** after a thirteen- year interval might well be the reason.  
+
+* * *
+
+[ What Happened At JCON Europe 2026 ](<https://www.i-programmer.info/news/80-java/19299-what-happened-at-jcon-europe-2026.html>)   
+20 Nov  |  Nikos Vaggalis    
+[ ](<https://www.i-programmer.info/news/80-java/19299-what-happened-at-jcon-europe-2026.html>) JCON Europe, the annual, community-driven conference for Java developers organized by Java User Group Oberpfalz and JAVAPRO Magazine, took place in Cologne, Germany, from April 20–23. We provide an overview of this year's event.  
+
+* * *
+
+[ Spring AI 2.1.0-RC1 and 2.0.2 Versions Released ](<https://www.i-programmer.info/news/105-artificial-intelligence/19296-spring-ai-210-rc1-and-202-versions-released.html>)   
+19 Nov  |  Nikos Vaggalis    
+[ ](<https://www.i-programmer.info/news/105-artificial-intelligence/19296-spring-ai-210-rc1-and-202-versions-released.html>) Spring AI is an application framework that brings familiar the Spring design principles of portability, modular design, and auto configuration into the world of Artificial Intelligence.  
+
+* * *
+
+[ Apache SeaTunnel 3 Released ](<https://www.i-programmer.info/news/197-data-mining/19295-apache-seatunnel-3-released.html>)   
+19 Nov  |  Kay Ewbank    
+[ ](<https://www.i-programmer.info/news/197-data-mining/19295-apache-seatunnel-3-released.html>) Apache SeaTunnel 3 has been released, along with SeaTunnel Shade 3, a collection of shaded (relocated) third-party libraries that SeaTunnel bundles to avoid classpath conflicts with downstream applications.  
+
+### Book Watch  
+
+* * *
+
+[ Programming Rust, 3rd Ed (O'Reilly) ](<https://www.i-programmer.info/book-watch-archive/19309-programming-rust-3rd-ed-oreilly.html>)   
+
+This practical guide, subtitled "Fast, Safe Systems Development", is for experienced programmers looking to write fast, reliable Rust code while avoiding common pitfalls like data races and buffer overflows. Authors Jim Blandy, Jason Orendorff, and Leonora Tindall explain Rust's unique approach to ownership, borrowing, and concurrency, helping you build safe, high-performance applications. Fully updated for Rust's 2024 edition, this book introduces the latest language advancements while covering essential topics like generics, async programming, and C interoperability. Whether you're working on low-latency systems, embedded software, or multithreaded applications, this edition equips you with the knowledge to write efficient, production-ready Rust code. <ASIN:1098176235 >  
+
+* * *
+
+[ Authorization in Action (Manning) ](<https://www.i-programmer.info/book-watch-archive/19301-authorization-in-action-manning.html>)   
+
+This book shows how to streamline and automate access control by replacing static manually assigned permissions with a dynamic, Policy-Based Access Control (PBAC) model. Author Phillip Windley frames authorization as a first-class citizen in systems architecture and shows how to use the intuitive Cedar policy language to integrate modern access control efficiently into both new and legacy applications. <ASIN:1633435172>  
+
+* * *
+
+[ The AGI Chronicles: The Inside Story of the Race to Create an Artificial Superintelligence (Simon & Schuster) ](<https://www.i-programmer.info/book-watch-archive/19297-the-agi-chronicles-the-inside-story-of-the-race-to-create-an-artificial-superintelligence-simon-a-schuster.html>)   
+
+In this book Kevin Roose looks at how a handful of companies have been racing to build the most powerful technology in history: artificial general intelligence (AGI), a computer system capable of outdoing humans at almost anything. Drawing on more than 150 interviews with insiders at OpenAI, Anthropic and Google DeepMind, as well as unpublished company documents and research memos, Roose reconstructs the most consequential decade in tech history. <ASIN:1398555320 >  
+
+I Programmer has reported news for over 12 years. You can access [ I Programmer Weekly ](<https://www.i-programmer.info/i-programmer-weekly>) back to January 2012 for all the headlines plus the book reviews and articles.
+
+To keep up with the latest news and receive this digest automatically by email, [ sign up ](<https://www.i-programmer.info/register.html>) for our [ weekly newsletter ](<https://www.i-programmer.info/edit-profile.html?layout=form>) and follow us on [ Twitter, ](<http://twitter.com/Iprogrammerinfo>) [ Facebook, ](<http://www.facebook.com/pages/iProgrammer/127140977307932#%21/pages/iProgrammer/127140977307932?v=wall>) and [ LinkedIn ](<http://www.linkedin.com/company/i-programmer>) , where you are welcome to share all our stories.
+
+You can also subscribe to our RSS Feeds - we have one for [ Full Contents ](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=3&format=raw>) , another for [ News ](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=1&format=raw>) and also one for [ Books ](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=2&format=raw>) with details of reviews and additions to Book Watch.

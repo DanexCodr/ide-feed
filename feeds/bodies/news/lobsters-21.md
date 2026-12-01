@@ -1,52 +1,123 @@
-Pop!_OS 26.04 LTS is here after nearly a year of thoughtful feature development.    
+I'm working on a new thing right now, temporary slogan: *Disrupt the Attention Industry by giving you worms* -- fun! Nematodes are fascinating animals. That being said, I found myself stuck in another stress/procrastination loop. In short, I couldn't focus, tried to focus, failed at focus, and spent the next few hours writing and reading a poem.
 
-With tons of improvements, new features, and the usual bug fixes, Pop!_OS 26.04 LTS feels right at home from the first boot. And when you're ready to make it your own, you can customize it until it looks and feels exactly the way you think a desktop should.
+We're working with the [Garage Door Up](https://untested.sonnet.io/notes/work-with-the-garage-door-up/) as much as we can here, and I felt like this is an angle/experience that a) is real, it happens b) isn't mentioned that often.
 
-It all starts with Constellations.
+*(if you know/are a designer/developer/tinkerer who prototypes their work with poems -- let me know about them or [Say Hi](https://untested.sonnet.io/notes/say-hi/)!)*
 
-## **What are Constellations?**
+![](https://untested.sonnet.io/notes/let-me-give-you-worms/KOTPE3-8fo-1586.png)
 
-Constellations are COSMIC’s all-in-one bundled themes.  With a single click you can change the wallpaper, accent colors, icons, and fonts. It's literally a one-click switch for a full aesthetic change of your desktop. Instead of having to go to Desktop > Wallpaper, then Desktop > Appearance, then Desktop Panel, then Desktop Dock, then Desktop Window Management, all you do is go to Settings > Desktop > Appearance, select between dark or light mode, enable or disable automatic mode switching, and then select your theme.
+This note documents the process of dealing with creative blockers, getting past them, reported from a fresh, first-person perspective. First, I'll show you the poem. Then I'll show you how the (literary not literal) sausage was made. Then, if I have enough time, we'll think about it together.
 
-You can also apply the Frosted Glass effect to a Constellation, and edit nearly every aspect of a Constellation. Once you have your Constellation exactly as you want, export it so you have it as a backup, or to share with others.
+Audio recording:
 
-With Constellations, the desktop is truly yours to customize and keep.
+(if you're finding it hard to understand, the word you're looking for is either: *lost*, *lust* or *nematode*)
 
-## **Also in 26.04:**
+## Why I never finish things
 
-### **Drawing tablet support**
+> I was lost  
+>
+> <s>I was lust</s>  
+>
+> Seeking answers I travelled far  
+>
+> Beyond the seven hills of course  
+>
+> Beyond the Seas of Glass  
+>
+> Beyond Meat™  
+>
+> Towards a castle made of irises  
+>
+> what the fuck  
+>
+> I drank from a cup full of incense  
+>
+> (wet and bitter)
+>
+> There  
+>
+> There, there  
+>
+> I married a woman with bronze hair  
+>
+> planted a son adopted a tree
+>
+> Thus, finally they let me see Him  
+>
+> see him, as one of them! Me!
+>
+> One of them!
+>
+> Lord Optimus the Wise the Wizard
+>
+> So I asked him, standing there, dressed in a fur  
+>
+> made of sulphur and bacterial waste  
+>
+> Like some magnificent space bear  
+>
+> <s>Ammonia based life form</s>  
+>
+> Ammonia based motherfucker
+>
+> MASTER!
+>
+> How do I draw a nematode?
+>
+> To which he said stroking his yellow beard:
+>
+> *First, one must draw an owl*  
+>
+> *then one must remove*  
+>
+> *almost everything.*
 
-Pop!_OS 26.04 LTS adds drawing tablet support, which brings precise, natural pen input and unlocks features like tilt sensitivity. That opens the door for graphic design, photo editing, animation, note-taking, CAD, and GIS applications.
+## How I wrote it
 
-This release also adds an on-screen keyboard with touch and gamepad input.
+Poems tend to macerate in my head for a few days, as separate ingredients, then pop up when I'm about to do something else. If I give them enough attention at that time, I end up with enough to be able to remember and edit.
 
-### **Automatic updates**
+![](https://untested.sonnet.io/notes/let-me-give-you-worms/DMF19bZDSg-2420.png)
 
-You can now enable automatic updates during the initial setup or within Settings > System & accounts > System & application updates. No missing crucial updates to the OS!
+This something else was [Gentle Worms](https://untested.sonnet.io/notes/gentle-worms/) (*Getting*/*Racing* Worms? working title!). The idea is simple: instead of using alarms to track time, we fire gentle visual notifications that appear gradually on the screen. Superficially it's similar to [Pickle](https://untested.sonnet.io/notes/pickle/) (a metronome for attention). You spend time working on something, then, a few minutes later the [worms will come](https://untested.sonnet.io/notes/maggots-will-begin/).
 
-![Automatic updates enabled.](https://system76.com/blog/post/compress&w=1536&h=962&fm=webp)
+#### Rough timeline: [How I wrote Nematode - incl. distractions](https://untested.sonnet.io/notes/how-i-wrote-nematode-incl-distractions/)
 
-*Automatic updates enabled.*
+### Timeline
 
-### **Native applications**
+1. Stuck on the copy
+2. Freestyle writing the copy
+3. Unstructured, just dumping ideas on paper to separate the precious ones from the actually useful ones (Kill your darlings, their bones are the best fertiliser) Ideas from this drawing:
 
-Additionally, the growing family of native applications includes COSMIC Viewer, COSMIC System Monitor, and a fully redesigned COSMIC Store.
+- the page should have a sliding nav, a giant worm
+  - did you know that nematodes can range in size from microscopic to several meters (time to add [what if I were a whale mom?](https://en.wikipedia.org/wiki/Placentonema_gigantissima) to my nocturnal rumination repertoire)
+- explain how it works with a single drawing
+  - how to explain alarms vs. gentler gradual nudges (using my drawing style)?
+- should add the visual style comparison -- the name is tongue in cheek, and there's nothing creepy about the app itself, but hey we're talking about tiny worms, and that carries some (wriggly) baggage (or even worse -- evokes a certain local idiom I heard long time ago)
+  1. Write the poem again, sketches in Ensō then in a regular text editor
+    1. each iteration gets a new fresh copy
+    2. the final copy edited in-place
 
-![COSMIC Viewer, COSMIC System Monitor and redesigned COSMIC Store.](https://system76.com/blog/post/compress&w=1536&h=960&fm=webp)
+1. I feel too distracted, I move on to writing with pen and doodles:
+  1. 
+2. Write again in Ensō and then just here
+  1. each iteration gets a new fresh copy
+  2. the final copy edited in-place
+3. I read it aloud while writing and editing
+4. I end up spending more time reading it than writing I keep all recordings I feel a bit self-conscious, but it's not a hard distraction to deal with. There's no goal, there's implicit honesty, there's the fact that I'm doing something I care about.
+5. I walk the dog and listen to the poem with Luna. She laughs.
 
-*COSMIC Viewer, COSMIC System Monitor and redesigned COSMIC Store.*
+End state: I'm excited. I'm happy. I haven't moved the needle on the code or design or the copy directly. But, I found the needle! I managed to replenish the resource that was missing: equanimity, feeling safe to explore, focus. Next idea: write this article.
 
-### **Additional features to enjoy:**
+## What did I learn?
 
-- remote desktop support
-- accessibility improvements
-  - shake to find cursor
-  - scalable cursors
-  - improved screen magnification
-  - adjustable pointer size
-- configurable workspaces wrapping
-- improved gaming with pointer constraints
-- fullscreen improvements
-- automatic GPU selection improvements when working on hybrid systems
+As I'm writing this 4 nematodes are crawling on the screen, trying to get into the tub. I'm looking forward to working with them. Success? Success!
 
-As COSMIC is a rolling release desktop, users on 24.04 will have experienced many of these features. For the full 26.04 experience, do a fresh install. Pop 24.04 to Pop 26.04 upgrades will be activated in December.
+![](https://untested.sonnet.io/notes/let-me-give-you-worms/74LZ9I_4-E-1918.png)
+
+Write poetry. Forget everything you've learned about it when you were a kid. Almost everyone can doodle, dance, sing. Accept that you might give it up immediately or after a few months. Write for yourself, but always with another (real or otherwise) person in mind.
+
+The point is not to get the best or even passable drawing, song, poem out there. If you made a drawing or a quick draft of a poem, it's there, you made it. Congratulations.
+
+Try to read poetry aloud, yours or otherwise. If you feel self-conscious about it, read it to a dog or your favourite fern. If you don't have a dog, or a fern, hit me up and I'll set up a call with Mango.
+
+I can think of few greater pleasures than reading a poem to yourself.

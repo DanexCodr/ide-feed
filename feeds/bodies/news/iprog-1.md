@@ -1,111 +1,15 @@
-If you've not visited I [ Programmer](<https://www.i-programmer.info/i-programmer-weekly/246-i-programmer-weekly-2026/18789-april-week-1.html>) before, this Weekly Digest gives you a taster. It has links to the latest feature articles and our wide ranging [ news](<https://www.i-programmer.info/i-programmer-weekly/246-i-programmer-weekly-2026/18789-april-week-1.html>) with its mix of analysis and comment. It also lists the week's addition to Book Watch Archive. To receive this digest automatically by email, sign up for our weekly [ newsletter. ](<https://www.i-programmer.info/register.html>) **November 19 - 25, 2026** | 
+Next.js 16.4 has been released, and now recommends the use of cache components for all app development. Cache components are a caching model for components and functions that make data fetching dynamic by default. Cache components will become the default in Next.js 17. Next.js is an open-source, full-stack web development framework built on React. It adds extra features including server-side rendering and static rendering., and is a page-based routing system with support for dynamic routes. It automatically statically optimizes pages when possible, and carries out server-side rendering of pages with blocking data requirements.
 
-### Featured Articles  
+#### 
 
----  
+Cache Components enables component and function-level caching using the use cache directive. Data fetching is dynamic by default, and you choose what to cache at the page, component, or function level. Next.js prerenders a static HTML shell that is served immediately while dynamic content streams in when ready, letting you mix static and dynamic content within a single route. Cache Components let you mark specific parts of your component tree as eligible for caching. The team says you can think of 'use cache' as a component-level version of the Cache-Control HTTP header.  While cache components were introduced in Next.js 16, prior to this release, the Next.js team didn't recommend their use universally because there were some cases where the technology couldn't achieve the same cost and performance guarantees as with the previous model. Cache Components are now recommended as the best choice for every Next.js app.  The improvements to cache components in this release include the ability to ensure shells, prefetches, or pages are static where required. For apps that want to avoid unintentional compute and keep their server costs down, this lets you prevent a dynamic component from accidentally sneaking into a route. You can also now exclude content from a prefetch.  Away from the improvements to cache components, this release has agent upgrades, with improvements to the skills and verification tools with agent upgrades and feedback. There's a new --agent option for next upgrade that helps an agent upgrade your app from start to finish. It checks your installed version, selects a target release, and prepares the migration guides, any needed codemods, and verification steps for your agent. The agent applies the update, resolves migration issues, and checks that your app still works. There's also a new experimental agent feedback workflow that will create a draft report when agents encounter framework errors, unclear docs, or workarounds while building and upgrading apps.  Elsewhere, Turbopack's disk cache uses 20–25% less space thanks to now using Zstandard compression for the data that takes up most of the space, while keeping LZ4 for metadata to preserve fast cache lookups. Turbopack also now uses lazy server HMR. Until now, changing a shared server module could trigger updates for pages you'd visited earlier in the dev session, even if you were no longer viewing them. In 16.4, Turbopack compiles and applies server updates only when a request needs them. The page you're viewing still updates as you edit, while other routes wait until they're requested again.  Next.js 16.4 is available now.
 
-* * *
+#### 
 
-[ Deep C Dives: Expressions Some Oddities ](<https://www.i-programmer.info/programming/111-cc/19304-deep-c-dives-expressions-some-oddities.html>)   
-24 Nov  |  Mike James    
-[ ](<https://www.i-programmer.info/programming/111-cc/19304-deep-c-dives-expressions-some-oddities.html>) Expressions, you have been using them since you started programming and even before but they deserve more of your attention. Come and meet some oddities in C. <ASIN:B09FTLPTP9>  
+#### More Information
 
-* * *
+[Next.JS Site](<https://learnnextjs.com/>) [Next.JS On GitHub](<https://github.com/zeit/next.js>)
 
-[ The Goto, Spaghetti and the Velociraptor ](<https://www.i-programmer.info/programming/72-theory/1332-goto-spaghetti-and-velociraptor.html>)   
-23 Nov  |  Mike James    
-[ ](<https://www.i-programmer.info/programming/72-theory/1332-goto-spaghetti-and-velociraptor.html>) What is it about the Goto that attracts velociraptors? Once you know, dino attack is the least thing on your mind! <ASIN:1871962722> <ASIN:B081YS81L7>  
+#### Related Articles
 
-### Programming News and Views  
-
-* * *
-
-[ Pity The Mathematicians - AI Has Come For Them ](<https://www.i-programmer.info/news/105-artificial-intelligence/19307-pity-the-mathematicians-ai-has-come-for-them.html>)   
-25 Nov  |  Mike James    
-[ ](<https://www.i-programmer.info/news/105-artificial-intelligence/19307-pity-the-mathematicians-ai-has-come-for-them.html>) If you think programmers are having a rough time of it as AI extends its influence ever further in our realm, then spare a thought for the mathematicians who are suffering deeper cuts than us by far. We can view AI as our magic little helper, but they are faced with an existential crisis - what exactly is mathematics today?  
-
-* * *
-
-[ State of HTML 2026 Highlights Progressive Enhancement and AI ](<https://www.i-programmer.info/news/191-htmlcss/19308-state-of-html-2026-highlights-progressive-enhancement-and-ai.html>)   
-25 Nov  |  Sue Gee    
-[ ](<https://www.i-programmer.info/news/191-htmlcss/19308-state-of-html-2026-highlights-progressive-enhancement-and-ai.html>) The results of State of HTML 2026 survey are out, revealing how web developers balance standard HTML and CSS against JavaScript and their adoption of AI-assisted coding.  
-
-* * *
-
-[ Topcoat Rust Framework Released ](<https://www.i-programmer.info/news/182-frameworks/19306-topcoat-rust-framework-released.html>)   
-24 Nov  |  Kay Ewbank    
-[ ](<https://www.i-programmer.info/news/182-frameworks/19306-topcoat-rust-framework-released.html>) A Rust framework for building full-stack apps that prioritizes simplicity and productivity has been released by the Tokio team. Topcoat is described as a modular, batteries-included framework that uses server-side rendering, with reactivity added through cross-compiled Rust expressions rather than WebAssembly.  
-
-* * *
-
-[ The Microsoft SQL AI Migration Skills ](<https://www.i-programmer.info/news/90-tools/19305-we-the-microsoft-sql-ai-migration-skills-.html>)   
-24 Nov  |  Nikos Vaggalis    
-[ ](<https://www.i-programmer.info/news/90-tools/19305-we-the-microsoft-sql-ai-migration-skills-.html>) Easily plan and execute SQL Server migrations to Azure with the help of AI. New plugins package focused guidance for supported coding agents and development environments.  
-
-* * *
-
-[ PHP 8.6 Adds Partial Functions ](<https://www.i-programmer.info/news/98-languages/19302-php-86-adds-partial-functions.html>)   
-23 Nov  |  Kay Ewbank    
-[ ](<https://www.i-programmer.info/news/98-languages/19302-php-86-adds-partial-functions.html>) PHP 8.6 has been released. The yearly update adds partial function applications and default values for read-only properties. There's also a new clamp() function, a \Time\Duration class, and a new polling API. And of course it comes with all the fixes for PHP2Shell (as well as the related follow-up vulnerability, phpAfterShell), meaning you will not need to patch an older branch.  
-
-* * *
-
-[ pg_pinecone-Brings Pinecone Into Postgres ](<https://www.i-programmer.info/news/84-database/19303-pgpinecone-brings-pinecone-into-postgres.html>)   
-23 Nov  |  Nikos Vaggalis    
-[ ](<https://www.i-programmer.info/news/84-database/19303-pgpinecone-brings-pinecone-into-postgres.html>) pg_pinecone is an open source PostgreSQL extension that integrates vector search directly into PostgreSQL by building on the data types and query patterns developers already use.  
-
-* * *
-
-[ Amazon Has Your Robot Security Guard Ready To Go ](<https://www.i-programmer.info/news/169-robotics/19300-amazon-has-your-robot-security-guard-ready-to-go.html>)   
-22 Nov  |  Lucy Black    
-[ ](<https://www.i-programmer.info/news/169-robotics/19300-amazon-has-your-robot-security-guard-ready-to-go.html>) Perhaps we don't have to wait for a bipedal robot to implement something like robocop for household security. Amazon seems to have the solution, and at a reasonable price.  
-
-* * *
-
-[ Grand Theft Auto VI - Fantastic Or Frenzy? ](<https://www.i-programmer.info/news/85-humour-/19298-grand-theft-auto-vi-fantastic-or-frenzy.html>)   
-20 Nov  |  Lucy Black    
-[ ](<https://www.i-programmer.info/news/85-humour-/19298-grand-theft-auto-vi-fantastic-or-frenzy.html>) Is your office empty today? Are your co-workers asleep at their desks? If so, the release of **Grand Theft Auto VI** after a thirteen- year interval might well be the reason.  
-
-* * *
-
-[ What Happened At JCON Europe 2026 ](<https://www.i-programmer.info/news/80-java/19299-what-happened-at-jcon-europe-2026.html>)   
-20 Nov  |  Nikos Vaggalis    
-[ ](<https://www.i-programmer.info/news/80-java/19299-what-happened-at-jcon-europe-2026.html>) JCON Europe, the annual, community-driven conference for Java developers organized by Java User Group Oberpfalz and JAVAPRO Magazine, took place in Cologne, Germany, from April 20–23. We provide an overview of this year's event.  
-
-* * *
-
-[ Spring AI 2.1.0-RC1 and 2.0.2 Versions Released ](<https://www.i-programmer.info/news/105-artificial-intelligence/19296-spring-ai-210-rc1-and-202-versions-released.html>)   
-19 Nov  |  Nikos Vaggalis    
-[ ](<https://www.i-programmer.info/news/105-artificial-intelligence/19296-spring-ai-210-rc1-and-202-versions-released.html>) Spring AI is an application framework that brings familiar the Spring design principles of portability, modular design, and auto configuration into the world of Artificial Intelligence.  
-
-* * *
-
-[ Apache SeaTunnel 3 Released ](<https://www.i-programmer.info/news/197-data-mining/19295-apache-seatunnel-3-released.html>)   
-19 Nov  |  Kay Ewbank    
-[ ](<https://www.i-programmer.info/news/197-data-mining/19295-apache-seatunnel-3-released.html>) Apache SeaTunnel 3 has been released, along with SeaTunnel Shade 3, a collection of shaded (relocated) third-party libraries that SeaTunnel bundles to avoid classpath conflicts with downstream applications.  
-
-### Book Watch  
-
-* * *
-
-[ Programming Rust, 3rd Ed (O'Reilly) ](<https://www.i-programmer.info/book-watch-archive/19309-programming-rust-3rd-ed-oreilly.html>)   
-
-This practical guide, subtitled "Fast, Safe Systems Development", is for experienced programmers looking to write fast, reliable Rust code while avoiding common pitfalls like data races and buffer overflows. Authors Jim Blandy, Jason Orendorff, and Leonora Tindall explain Rust's unique approach to ownership, borrowing, and concurrency, helping you build safe, high-performance applications. Fully updated for Rust's 2024 edition, this book introduces the latest language advancements while covering essential topics like generics, async programming, and C interoperability. Whether you're working on low-latency systems, embedded software, or multithreaded applications, this edition equips you with the knowledge to write efficient, production-ready Rust code. <ASIN:1098176235 >  
-
-* * *
-
-[ Authorization in Action (Manning) ](<https://www.i-programmer.info/book-watch-archive/19301-authorization-in-action-manning.html>)   
-
-This book shows how to streamline and automate access control by replacing static manually assigned permissions with a dynamic, Policy-Based Access Control (PBAC) model. Author Phillip Windley frames authorization as a first-class citizen in systems architecture and shows how to use the intuitive Cedar policy language to integrate modern access control efficiently into both new and legacy applications. <ASIN:1633435172>  
-
-* * *
-
-[ The AGI Chronicles: The Inside Story of the Race to Create an Artificial Superintelligence (Simon & Schuster) ](<https://www.i-programmer.info/book-watch-archive/19297-the-agi-chronicles-the-inside-story-of-the-race-to-create-an-artificial-superintelligence-simon-a-schuster.html>)   
-
-In this book Kevin Roose looks at how a handful of companies have been racing to build the most powerful technology in history: artificial general intelligence (AGI), a computer system capable of outdoing humans at almost anything. Drawing on more than 150 interviews with insiders at OpenAI, Anthropic and Google DeepMind, as well as unpublished company documents and research memos, Roose reconstructs the most consequential decade in tech history. <ASIN:1398555320 >  
-
-I Programmer has reported news for over 12 years. You can access [ I Programmer Weekly ](<https://www.i-programmer.info/i-programmer-weekly>) back to January 2012 for all the headlines plus the book reviews and articles.
-
-To keep up with the latest news and receive this digest automatically by email, [ sign up ](<https://www.i-programmer.info/register.html>) for our [ weekly newsletter ](<https://www.i-programmer.info/edit-profile.html?layout=form>) and follow us on [ Twitter, ](<http://twitter.com/Iprogrammerinfo>) [ Facebook, ](<http://www.facebook.com/pages/iProgrammer/127140977307932#%21/pages/iProgrammer/127140977307932?v=wall>) and [ LinkedIn ](<http://www.linkedin.com/company/i-programmer>) , where you are welcome to share all our stories.
-
-You can also subscribe to our RSS Feeds - we have one for [ Full Contents ](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=3&format=raw>) , another for [ News ](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=1&format=raw>) and also one for [ Books ](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=2&format=raw>) with details of reviews and additions to Book Watch.
+[Next.js Improves Performance](<https://www.i-programmer.info/news/167-javascript/19066-nextjs-improves-performance.html>) [Next.js 16 Adds Cache Components](<https://www.i-programmer.info/news/167-javascript/18464-nextjs-16-adds-cache-components.html>) [Next.js Optimizes Packet Imports](<https://www.i-programmer.info/i-programmer.info/news/167-javascript/16622-nextjs-optimizes-packet-imports.html>) [Next.js Adds Turbopack Bundler](<https://www.i-programmer.info/i-programmer.info/news/167-javascript/15828-nextjs-adds-turbopack-bundler.html>) [Next.js Updates Runtime](<https://www.i-programmer.info/news/167-javascript/15684-nextjs-updates-runtime.html>) [Next.js Improves Data Fetching](<https://www.i-programmer.info/news/167-javascript/13548-nextjs-improves-data-fetching.html>) [Next.js 5 Improves Webpack Support](<https://www.i-programmer.info/news/167-javascript/11559-nextjs-improves-webpack-support-.html>) To be informed about new articles on I Programmer, sign up for our [weekly newsletter](<https://www.i-programmer.info/edit-profile.html?layout=form>),[ ](<https://s3.amazonaws.com/com.alexa.toolbar/atbp/hfdfGO/download/index.htm>)subscribe to the [RSS feed](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=3&format=raw>) and follow us on [Facebook](<http://www.facebook.com/pages/iProgrammer/127140977307932#%21/pages/iProgrammer/127140977307932?v=wall>) or [Linkedin](<http://www.linkedin.com/company/i-programmer>). [](<https://amzn.to/4iJFqTH>)

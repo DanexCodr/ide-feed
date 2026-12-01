@@ -1,223 +1,177 @@
-A friend lent me his MacBook for the month, and I took advantage of this opportunity to port the game engine I wrote for my roguelike deckbuilder [*Now You’re Cooking!*](https://store.steampowered.com/app/4327580/?utm_source=w) to aarch64 and x86_64 macOS.
+Ever since [Discord got banned](https://explorer.ooni.org/findings/2025-turkiye-blocked-discord) here in 2024, I've had my selfhosted [Amnezia VPN](https://github.com/amnezia-vpn/amneziawg-go) turned on 24/7. It works great, but every once in a while, I'll have to turn off my VPN to do something with my real IP, and I'll forget to turn it back on. And somehow, if I wait long enough, Discord will MAGICALLY come back to life on its own!
 
-I wrote the game engine in [Zig](https://ziglang.org/); the renderer is built on Vulkan using the strategies described [*Fast, Flexible, and Simple Rendering in Vulkan*](https://gamesbymason.com/blog/2026/vulkan/). The engine libraries are [open source](https://codeberg.org/Games-by-Mason) although I don’t have a good public example project wiring them all together at the moment.
+For almost two years I attributed this to race conditions in middleboxes because I could replicate a similar behavior by going to a website like  roblox.com (yes roblox too), and holding down refresh until it too magically loaded before breaking again on the next refresh. I didn't look into it much past that. I figured the censor was just getting overwhelmed and letting some requests it can't process through. Turns out the real explanation is far more interesting than anything I could've imagined. If you live in Turkey and your ISP isn't Superonline, you probably think I'm crazy because you've never experienced this before. But I promise I'll make it make sense.
 
-I was able to get the game running day one of having mac access, and then I spent two additional
-days cleaning up my build process so that I won't need regular access to a mac in the future. A few
-weeks later I fixed a bug a user encountered that I elaborate on
-[here](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/#reliability).
+## How countries ban websites
 
-Deploying builds from a new Linux, Windows, or macOS machine now only requires four steps most of which are just getting the code and toolchain:
+Internet freedom around the world looks something like this:
 
-1. Download Zig, add it to the path
-2. Download the Steamworks SDK, add it to the path
-3. Install git, use it to clone the game
-4. Run zig build deploy from the source directory
+Literally every country on Earth has some level of network interference, and it correlates heavily with real-life freedoms. Countries on the left of the graph tend to focus more on security and copyright enforcement, while more authoritarian-leaning countries take drastic measures to interfere with any kind of traffic they don't like.
 
-Zig will then cross compile the game **to all target platforms**, and upload the results to Steam. The rest of this post details how I got this working, why it was achievable so quickly, **and how you can easily get the same results in C/C++.**
+The cheapest and most common method is DNS poisoning, where your ISP returns you fake results to plaintext DNS queries. This works surprisingly well because every ISP has to run a DNS server, and very few people even know what that is or bother to change whatever DHCP hands out.
 
-![](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/graphics-apis.png)
+For a while, Turkey was in a weird spot where it was banning popular services left and right like [Youtube](https://en.wikipedia.org/wiki/Censorship_of_YouTube#Turkey) and even [Wikipedia](https://en.wikipedia.org/wiki/Block_of_Wikipedia_in_Turkey), but did so with primitive methods that were so easy to bypass, even non-technical people like my mom knew how to change their DNS settings to unblock every website.
 
-The “modern” graphics landscape is a little weird. There are three main GPU vendors, and three main graphics APIs. You might reasonably assume that there is one API per vendor, but you’d be mistaken.
+Unsurprisingly, this quickly escalated into an arms race, where Turk Telekom was caught [hijacking 8.8.8.8 traffic](https://www.internetsociety.org/blog/2014/04/turkish-hijacking-of-dns-providers-shows-clear-need-for-deploying-bgp-and-dns-security/) and returning poisoned responses to Google's DNS queries as if they were being made to the ISP resolvers.
 
-The hardware is interchangeable, but the APIs are arbitrairly platform locked. DirectX only works on Microsoft platforms, Metal only works on Apple platforms. Often the same GPU supports the alternative API just fine when booted into another OS.
+By 2018 latest, government controlled ISPs reportedly [obtained PacketLogic DPI devices](https://citizenlab.ca/2018/03/bad-traffic-sandvines-packetlogic-devices-deploy-government-spyware-turkey-syria/) to step up their censorship game and crack down on DNS workarounds, which became ever more important as TLS reached near complete adoption. Superonline today is almost certainly running the same gear. Every RST it injects carries the `32120` TCP window [Citizen Lab fingerprinted](https://citizenlab.ca/2023/09/predator-in-the-wires-ahmed-eltantawy-targeted-with-predator-spyware-after-announcing-presidential-ambitions/) on PacketLogic boxes. †   † The 2018 report also found a hardcoded IP ID of `13330` on injected packets. They've all been random in my tests, so there's likely been a firmware update to change that.
 
-Vulkan is an open standard managed by a non-profit that can theoretically run anywhere, but in an effort that mirrors Microsoft’s behavior last gen, Apple refuses to support it. But wait–if the hardware is the same, all three of these APIs are virtually identical…instead of writing another renderer backend, could we just translate Vulkan calls into Metal?
+### Deep Packet Inspection
 
-Enter [MoltenVK](https://moltengl.com/moltenvk/) and [KosmicKrisp](https://docs.mesa3d.org/drivers/kosmickrisp.html). MoltenVK is a widely supported [non-conformant](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_portability_subset.html) Vulkan implementation on top of Metal, KosmicKrisp is a conformant Vulkan implementation on top of Metal but you need a more recent Mac to run it.
+The next level in censorship is looking at and vetting specific packets passing through your infrastructure, which is way more computationally expensive and difficult to pull off. The machines doing this have to be fast enough to not slow down customer traffic, they have to be correct without letting requests slip through, and they have to be resilient without [ossifying](https://en.wikipedia.org/wiki/Protocol_ossification) any specific protocol. It's a very difficult task to get a perfect score on.
 
-[![MoltenVK Logo](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/MoltenVK.png)](https://github.com/KhronosGroup/MoltenVK)
+For some context, your device connects to websites by wrapping its requests in multiple different layers. For HTTP/2 (the most common HTTP protocol at the moment), it layers `TLS` on `TCP` on `IP`. Middleboxes that do deep packet inspection have to understand every protocol under the one they care about (in this case it's all of them) and be able to unwrap messages they were never meant to read. That's where the "deep" part of DPI comes from.
 
-I didn’t realize how easy it would be to support these translation layers until [Robbie Lyman](https://www.robbielyman.com/) showed up to my Windows/Linux-only shader workshop at [SYCL](https://softwareyoucanlove.ca/talks/lets-make-art-with-shaders/) with a MacBook and then proceeded to port my starter application to macOS on the spot and [PR the relevant change](https://codeberg.org/Games-by-Mason/mr_shader_workshop/pulls/2/files).
+Click a payload to expand its contents.
 
-To save you a click, the diff is just adding a case to a switch statement to get the native Cocoa window handle from SDL on macOS instead of the Linux/Windows window handle. After that, the little shader playground project ran with no additional tweaks:
+The TLS protocol has a field on the `ClientHello` record your client sends when initiating its connection called Server Name Indication (SNI), that tells the server which domain it's trying to connect to. Sadly this gets sent in plaintext †   † [ECH (Encrypted Client Hello)](https://blog.cloudflare.com/announcing-encrypted-client-hello/) allows encrypting this entire process ahead of time, but it's only a meaningful improvement for infrastructure that fronts many websites like Cloudflare and Cloudfront where 1 ip != 1 domain. China and Iran already block this.   as the machine you're connecting to might be hosting multiple websites and will need to know which site's certificate to respond with. Censors take advantage of this to drop or reset connections to blocked domains without having to care about DNS or encrypted traffic.
 
-```
-.macos => sdl.SDL_GetPointerProperty(
-    sdl.SDL_GetWindowProperties(window),
-    sdl.SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
-    null,
-),
-```
+Let's take a closer look at that ClientHello record:
 
-That was good enough for his use case since he had MoltenVK installed on his machine. However, a typical user won’t, so when making my port I have Zig’s build system emit an app bundle with the following form:
+It has a few fixed fields and a cleverly designed extension system that allows the protocol to evolve without requiring brand new proposals. Each extension has a 2 byte identifier, a 2 byte length, and arbitrary data following it. Most middleboxes only care about the SNI field and will use that length prefix to skip everything they don't recognize.
 
-![](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/layout.png)
+Observant readers will have noticed there's a maximum size to what the IP packet can fit. For many reasons, there is a cap to how much data you can put on a single Ethernet or Wi-Fi frame. Many layers on top of the physical / link layer have their own solution to split their payloads to not exceed that mostly universal 1500 byte cap. Even though TLS and ClientHello in specific have evolved many times over the years, it's never really come close to exceeding that cap until recently. Let's see how big that same packet gets when the client supports a post-quantum algorithm like `X25519MLKEM768`.
 
-- nowyourecooking.app
-- Contents
-  - MacOS
-    - nowyourecooking (game binary)
-    - vulkan
-      - icd.d
-        - MoltenVK_icd.json
-        - libkosmickrisp_icd.json
-  - Resources
-    - data (game data)
-    - AppIcon.png
-    - Frameworks
-      - libvulkan_kosmickrisp.dylib
-      - libvulkan.1.4.363.dylib
-      - libMoltenVK.dylib
-  - Info.plist
+That's a more than 3x increase in size just to offer the server the possibility of a different algorithm! By the way, notice how the post-quantum key exchange bundles in two X25519 public keys, both for the hybrid exchange, and the old school key exchange. It would almost annoy me if that redundancy made any difference in size at all.
 
-The red/bolded items are from the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home). Note that I had to modify the paths in the ICD to fit the bundle structure as recommended by LunarG [here](https://www.lunarg.com/the-state-of-vulkan-on-apple-oct-2026/), and I removed/renamed some files to avoid having to ship symlinks.
+I'm going to be honest, I don't have a good understanding of why this key is so big. I know that an X25519 public key represents a point on an elliptic curve, and that lattice cryptography isn't as compact with a neat input like that. But a 35x+ increase in key size is far beyond anything I would've expected.
 
-Then, I told SDL where to find Vulkan:
+Either way, this packet no longer fits our MTU, and has to be split in some way. For the purposes of ClientHello, this is done the exact same way any generic large payload is split, by sending the rest in a different TCP segment.
+
+Click a payload to expand its contents.
+
+There's no TLS header on the second packet, because it's simply the continuation of the previous payload. You may already see where this is going. Because middleboxes are not used to seeing this message get segmented, the way they detect/handle reassembly is poorly tested if not outright broken. That's [a problem](https://tldr.fail/) people have known about for a while, but in our case, the middlebox breaking is a good thing because they tend to fail open and let traffic through when they do 😄.
+
+## How middleboxes break
+
+After doing some probing, I came up with a hypothesis that I thought was plausible. The censor was probably letting through packets that split perfectly between two extensions without checking whether there's more on the way if it hadn't already seen the SNI, with logic that could look something like this:
 
 ```
-// If we're running macOS, ask for the bundled libvulkan and let it
-// decide whether to offer us MoltenVK, KosmicKrisp, or both.
-if (builtin.target.os.tag == .macos) {
-    if (!sdl.SDL_SetHint(
-        sdl.SDL_HINT_VULKAN_LIBRARY,
-        "@executable_path/../Frameworks/libvulkan.1.4.363.dylib",
-    )) {
-        log.err("SDL_SetHint failed", .{});
-    }
+if (is_client_hello(&packet)) {
+  tls_ch* hello = parse_hello(&packet);
+  if (is_blocked(hello))
+    return block();
+  else if (is_packet_valid(hello))
+    return ok();
+  else
+    return wait_for_more();
 }
 ```
 
-With this change SDL was able to find Vulkan, but my device selection code was failing to find a supported device. This is because my test machine only supported MoltenVK which is a non-conformant Vulakn implementation, and non-conformant “devices” aren’t listed by default.
+Where the packet split would happen right at the end of one extension and the start of the next one.
 
-The resolution is to request [`VK_KHR_portability_enumeration`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_portability_enumeration.html) if it’s available:
+Because the censor hadn't seen an offending SNI record yet, and there was no incomplete extension indicating it had to wait for more bytes, it might blindly be letting the request through after seeing packet 1. And to my surprise this worked! But there was a problem. In my tests (pressing cmd + r until Discord comes back online) I was seeing ~5-6% success rate, not the near-100% success rate I would expect from the same client contacting the same server, since there's almost nothing variably sized in a ClientHello.
+
+I later remembered that Chromium - which Discord uses (for now) - had pushed out a [TLS extension randomization](https://chromestatus.com/feature/5124606246518784) update a couple years ago to fight TLS fingerprinting by shuffling the list of extensions it sends. That would explain why I was getting a low success rate, but if that were the case, I should've been seeing a much *lower* success rate. The chances of the SNI field being in the second packet while the cut happens exactly between 2 extensions should be astronomically low; well below 1%.
+
+I looked at the packet capture of a passing request, and this is where the two packets happened to be segmented:
+
+Not at the end of `key_share` like I thought it would be, but 3 bytes after it. Somehow, forcing a +2 split on the same packets *also* worked consistently, though not +4, +5 or onwards.
+
+These +2 and +3 byte offsets also seem to work for almost every other extension. I think what's going on here is that this specific part of the length processing codebase was never updated to account for multiple TCP packets, and fails open for what it thinks are malformed packets that end abruptly. Even though the part of the codebase for skipping the rest of the body waits for the next packet as expected.
 
 ```
-if (instance_exts.khr_portability_enumeration) {
-    required_instance_exts.append(
-        arena,
-        vk.instance_extensions.khr_portability_enumeration.name
-    ) catch @panic("OOM");
+if (pointer + 2 > end) {
+  // broken packet, don't read past the end
+  return ok();
+}
+uint16_t ext_len = read_u16(pointer);
+```
+
+This begs the question, what happens if we split at +1, where the parser doesn't know what it's parsing yet, and saved the first byte of the extension while it waits for the second byte?
+
+The request goes through! But not because it thinks the packet is broken. After reading the second byte `0x2d`, the DPI forgets what it was doing!! And it goes through the extension parsing code from the top, reading `0x0002` (extension length) as an unknown extension type, and `0x0101` (extension body) as a 257 byte long extension it has to skip.
+
+Even crazier yet, the buggy parser manages to re-synchronize for certain extensions that contain an inner length field like `signature_algorithms`.
+
+It reads `0x0012` (extension length) as an unknown extension type, then `0x0010` (`list_len`) as the extension length. By pure chance, that extension's inner length happens to equal how much more of that extension has to be read, and lands on the start of whatever the next extension is. They probably use these kinds of extensions in their test suite.
+
+To figure this out, I crafted a request to wattpad.com (yes even wattpad 😭) with a fake extension `0x0099` split across the middle, and a valid SNI extension immediately afterwards. This is now a completely broken ClientHello, but because the parser forgot what it was doing after receiving the second byte of the extension, it goes back to parsing the SNI successfully, and blocks the request after seeing what it thinks is a new SNI extension.
+
+Simply replacing the blocked host lets the (broken) request through, though we get a TLS alert back from the recipient since it can't decipher the nonsense we just sent it.
+
+These offset tricks don't work for every extension though. When the censor sees `SNI`, `supported_groups`, `GREASE`, `ECH` and even the [`ESNI draft proposal`](https://datatracker.ietf.org/doc/html/draft-ietf-tls-esni-06), it does wait for the next bytes correctly, meaning there's something "special" about those extensions that just happen to parse the length correctly.
+
+```
+if (is_special(packet)) {
+  process_packet_v2(packet);
+} else {
+  process_packet_v1(packet);
 }
 ```
 
-And then, if choosing a “portability” device, ask for [`VK_KHR_portability_subset`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_portability_subset.html):
+As a sidenote, it's a little bit ironic this happens with [GREASE](https://datatracker.ietf.org/doc/rfc8701/) as well, since the whole point of it is to get ignored, yet it's specifically being detected here, and detected poorly. GREASE values are supposed to be repeating bytes ending with `a`, like `0x1a1a` or `0xfafa`, but it seems they've implemented their check lazily like:
 
-```
-if (self.khr_portability_subset) {
-    result.append(
-        gpa,
-        vk.device_extensions.khr_portability_subset.name,
-    ) catch @panic("OOM");
-}
-```
+because an invalid GREASE extension like `0x1a2a` also triggers their GREASE special-path despite not being real GREASE.
 
-This latter extension will let you query for the particular reasons this implementation isn’t conformant. Rather than do this, I just removed everything from my render hardware abstraction that wasn’t guaranteed to work. The diff was pretty small, you can see it as well as the previously mentioned changes and my device prioritization logic [here](https://codeberg.org/Games-by-Mason/mr_gpu/commit/5318e73a2a6cb241148729d2ff9873ea50dcdf3c). Apologies for the typos in the comments that I’m only noticing now.
+Now all of this would be understandable for `SNI`, since that's the main thing they're looking for, and it really is "special." But why would a censorship middlebox have a different code branch for `supported_groups`?
 
-[Here](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/AboutInformationPropertyListFiles.html#//apple_ref/doc/uid/TP40009254-SW4) are the docs on the Info.plist format. You don’t need Apple tools to generate it, you can just write it by hand.
+## It's not just about censorship
 
-Apple loves breaking doc links, apologies if this one is dead by the time you’re reading this. You can only expect so much from a company that thinks you should need an administrator password to paste into vim.
+To check if those extensions are being treated differently, I took a capture of a failing 1 TCP segment request, and updated the body of `supported_groups` by setting the `list_len` field that immediately follows the extension length to an invalid length.
 
-You’ll want to set your minimum macos version in the Info.plist and in Zig to at least 12.0.0, since that’s the minimum version supported by MoltenVK.
+The request went through the censor and got a TLS alert response! Which means the censor does read the body of that extension, and through some more experimentation, I found out that it fails open for *any* case where the extension length isn't validated to be exactly `list_len + 2`, unlike every other extension where the body is completely skipped.
 
-In an ideal world, I would build the Vulkan SDK from source using Zig’s build system like I do all my other dependencies.
+The same body-validation behavior exists for `ALPN` as well. We also see a repetition of the earlier extension length parser bug there, but now with the `list_length` fields, as well as splitting cleanly after one protocol. They must be calling the same length parsing function here. These are such mind-blowing revelations to me, I'm like Levent Alpöge if he dropped out of uni and was unemployed.
 
-However, since I have higher priority tasks and every platform besides macOS provides the Vulkan SDK, I’m just shipping the binaries provided by LunarG. They didn’t make finding them especially easy, as I far as I can tell there’s no tarball you just have to download their installer and then use the CLI instead of the GUI if you don’t want to give the installer root.
+At first I thought all this special-casing and body extraction was a sign of proprietary TLS fingerprinting to detect TLS based VPNs like OpenVPN or VLESS because it's specifically looking for GREASE. Not something off-the-shelf like JA3/JA4, because the boxes don't seem to care about important extensions like `ec_point_formats`, but a proprietary AppLogic (formerly Sandvine) algorithm. But thinking over it some more, I'm almost certain they do this to collect data on usage trends for some dashboard somewhere, and it makes sense when you think about why each one would be special:
 
-If anyone is making an effort to port the Vulkan SDK to Zig’s build system, [reach out](https://gamesbymason.com/cdn-cgi/l/email-protection#4b262a3824250b2c2a262e382932262a38242565282426). Maybe we can add it to [allyourcodebase](https://github.com/allyourcodebase/).
+##### SNI
 
-I’ve only found one bug since shipping, though admittedly I don’t have many people beta testing yet.
+If there was ever going to be a special case, it would make sense for it to be this one.
 
-MoltenVK uses [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) to translate SPIRV to MSL. SPIRV-Cross translates `GLSL.std.450.UnpackUnorm4x8` to Metal’s `unpack_unorm4x8_to_float`. This sounds reasonable enough, but the former makes precision guarantees, whereas as far as I can tell, the latter doesn’t.
+##### ALPN
 
-On the x86_64 Macs I’ve tested `0xFF` components decode to `~0.99999970197` instead of `1` when using the discrete AMD GPU. This broke one of my shaders that was treating `1` as a special value. Easy enough to work around; just do the comparison on the integer value before unpacking.
+This contains important information about protocol usage. Based
+on my research, Superonline started censoring QUIC traffic sometime this year,
+so they are probably keeping an eye on HTTP/2 and HTTP/3 client support with
+this.
 
-I’ve filed an [issue](https://github.com/KhronosGroup/SPIRV-Cross/issues/2773) suggesting an alternate lowering, I may PR a fix if they agree with my analysis. I haven’t found any bugs that affect more recent Apple hardware running MoltenVK, and I haven’t found any issues on machines that support KosmicKrisp.
+##### Supported Groups
 
-Remember that all this tech is open source. If you try it out and run into an issue, you **can** just patch it!
+As funny as it might seem, I think they're looking
+at post-quantum crypto adoption here. It's possible AppLogic might end up
+fixing some of these bugs as PQC adoption continues to get closer to 100%, but
+I honestly doubt it.
 
-[![SDL logo](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/sdl.webp)](https://www.libsdl.org/)
+##### ECH
 
-I wrote a custom platform layer for [*Way of Rhea*](https://store.steampowered.com/app/1110620/Way_of_Rhea/?utm_source=w), but for [*Now You’re Cooking!*](https://store.steampowered.com/app/4327580/?utm_source=w) I decided to use [SDL](https://www.libsdl.org/). Operating system specific windowing code is always really annoying to write, and every operating system I’ve ever targeted loves to change things up and deprecate all the APIs you built your apps on every few years, forcing you to rewrite everything.
+This is the main danger to their censorship efforts that they
+probably want to be on the lookout for. It probably doesn't help that Chrome
+sends fake `ECH` extensions even when the server can't support it.
 
-I think we’re all better off if we can band together behind projects like SDL and share this unfortunate maintenence burden.
+##### Legacy ESNI
 
-There’s only one issue. I don’t want to have to go and find a Mac every time I want to make a Mac build. SDL’s official build system is CMake, we could try to install a cross compilation toolchain that will work with the CMake build, but this is a pain to do. We could use the SDL provided by Steam, but I want control over the version I link with and the ability to patch it.
+This is what makes me sure this whole thing is not about fingerprinting.
+These guys have been monitoring workarounds for a long time, and still treat
+the earlier draft codepoints that saw real-world deployment (`0xffce` from ESNI and
+`0xfe0a` from early ECH) differently from everything else.
 
-Enter [Zig](https://ziglang.org/). Zig can cross compile Zig, C, and C++ to [all the platforms it supports](https://ziglang.org/download/0.17.0/release-notes.html#Support-Table). Ultimately it’s exposing functionality that already exists in LLVM, but making it easy to use.
+It's also possible Superonline doesn't care about or see any of this information at all, and it's just that the generic extraction function that runs for every customer touches those fields before being discarded. We simply have no way to know, it's not like we're recompiling the GTA VI binary here.
 
-Back when I started this engine, [I ported SDL to Zig’s build system](https://github.com/allyourcodebase/SDL). I didn’t have a Mac to test on at the time so the build only supported Windows and Linux. Thankfully, [Garett Bass](https://garettbass.com/) and [Zadock Maloba](https://www.zadock-maloba.com/) stepped up to contribute the logic necessary to build on macOS, [Nick Macholl](https://github.com/nmacholl) and [Simone Flici](https://github.com/SimoneFelici) contributed some additional fixes.
+## Winning the lottery
 
-I made a few [additional changes](https://github.com/allyourcodebase/SDL/commit/a2b4eb6287024059c06c329960278ea864999d5d) to make cross compilation to macOS possible once I got my hands on a Mac to grab the macOS SDK from. I can’t publish the macOS SDK Zig package because Apple’s lawyers are cowards, but you can easily follow the instructions in the README.md to grab them yourself.
+Putting it all together, my connection to Cloudflare for Discord has a maximum TCP segment size of 1,388 bytes because CF asks for a max size of 1400 bytes - 12 bytes of TCP options. The ClientHello header plus the leading GREASE extension BoringSSL always prepends take up 118 bytes, and `key_share` alone is 1,267 bytes, coming in at 1,385 bytes total. Since even an empty extension is 4 bytes, if *any* other extension gets shuffled in front of `key_share`, the 1,388-byte cut lands inside `key_share`'s body and the censor blocks it.
 
-And that’s it, now we can build SDL for macOS from any platform!
+The only way through is if BoringSSL shuffles `key_share` into the very first slot, leaving exactly 3 bytes before the TCP segment splits and landing the cut at `+3` into whatever extension comes next. That triggers the length bug for 11 of the remaining 14 extensions (everything except `SNI`, `supported_groups`, and `ECH`):
 
-*This work is all [open source](https://github.com/allyourcodebase/SDL). You’re welcome to take advantage of it in your own projects, your project does **not** need to be written in Zig to benefit from the Zig build system.*
+That 5.24% chance matches the behavior I was seeing exactly! I use Discord as my example here, because connecting to the gateway is the one thing that stops you from chatting after you get disconnected.
 
-# [Universal Binaries](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/#universal-binaries)
+Annoyingly though, `updates.discord.gg` uses a different TLS stack that doesn't include PQC algorithms at all, so if you fully restart Discord and get stuck on the update gate, you can never win that 5% lottery on my ISP. @advaith pls fix with Discord Phoenix, *literally* unusable.
 
-![macho binary icon](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/macho.png)
+## Other ISPs
 
-In ~2023, Apple stopped shipping x86_64 CPUs in favor of aarch64. However, a lot of x86_64 Macs are still floating around. We can cross compile to either target easily, so ideally we’d just upload both an x86_64 build and an aarch64 build to Steam, and let it figure out which build to download on which machine.
+Earlier, I mentioned that other ISPs don't have this problem. I tested the same thing on Vodafone's network and yes, they don't seem to have these specific problems, but they still have problems of their own.
 
-Unfortunately, while Steam lets you upload platform specific builds, and also has support for 32bit vs 64bit builds, it makes no distinction between x86_64 and aarch64 builds.
+Edge caseSuperonlineVodafoneIP fragmentation✅ Reassembles perfectly✅ Reassembles perfectlyTCP segmentation❌ Held together with duct tape and prayers✅ Reassembles perfectlySmall packet handling✅ No confusion❌ Lets any TCP segment <10 bytes throughTLS record splitting❌ Split records ignored completely❌ Split records ignored completelyQUIC censorship✅ Inspects `Initial` packets❌ Ignores QUIC
 
-(Steam also doesn’t distinguish between x86_64 v1, v2, or v3–if you’re reading this Valve, this would be a great feature! You’re probably running a x86_64 v3 CPU right now, wouldn’t you like it if the games you play *used* it?)
+Both ISPs have no idea a ClientHello packet can be split into multiple records in a single TCP segment. But if you do use a different ISP like Vodafone, you've likely never run into this bug, because not all of them have problems reassembling larger TCP packets the way Superonline does.
 
-Fortunately, Apple has a solution for this: universal binaries. These are essentially just binaries for different targets glued together. Typically you would generate such a binary using a command line tool provided by Apple called `lipo`, but we can’t depend on any Apple tools if we’re cross compiling.
+Every time the web evolves to become more secure or private, it pokes holes in brittle middleboxes and makes authoritarians play another round of whac-a-mole using hard-earned taxpayer money. What's the point of even having internet access if we end up turning into China and Iran to block everything?
 
-Thanksfully building a universal binary is very straightforward. [Mat Klad](https://matklad.github.io/) wrote an implementation of lipo [here](https://github.com/tigerbeetle/tigerbeetle/blob/b93fd3e0b67fe2f014aaaab96779c1d2c7c02c9b/src/build_multiversion.zig#L651-L723) for [TigerBeetle](https://tigerbeetle.com/), it’s only 81 lines. I based mine off of his code. I have a little command line tool that can merge an x86_64 build and an aarch64 build together, and I have Zig’s build system produce both binaries and then run this tool on them before building the app bundle. I’ll look into whether it makes sense to upstream this into `std.Build` at some point, but it really is easy to wire up.
+Once I have a little bit more time, I want to use my findings - along with this research paper [Fingerprinting Deep Packet Inspection Devices by Their Ambiguities](https://arxiv.org/html/2509.09081v1) - to build a tool that can turn these behaviors into a fingerprint we can use to match software deployed in different countries across every possible dimension.
 
-# [Steamworks](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/#steamworks)
+## Enjoyed reading?
 
-![](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/steamworks.png)
-
-It’s an affront to personal computing that Apple requires developers to pay a subscription for the right to ship software on their platform. Don’t pay it. You already paid Valve for your Steam appid, and they took care of it for you–shipping unsigned macOS binaries on Steam “just works”.
-
-My Steamworks setup isn’t macOS specific, but I figured I’d run through it here to illustrate how you can use Zig to deploy builds to multiple platforms on Steam.
-
-If you’re setting up uploading to Steamworks for the first time, I recommend watching the videos linked in the [Steamworks SDK docs](https://partner.steamgames.com/doc/sdk/uploading). Steam’s tooling around this is very powerful, but it’s also messy and has poor error handling. If you try to skip steps you’re in for a bad time.
-
-If you follow Valve’s instructions, you’ll end up with:
-
-1. The Steamworks SDK installed somewhere on your system
-  - Don’t put this in your game’s repo
-  - Do add steamcmd to your path, or if on nixOS, a wrapper that invokes steamcmd through steam-run
-2. One or more VDF files in your game’s repo describing how to deploy builds
-
-You’ll be able to deploy to Steam by building your game into the correct directory and then running:
-
-```
-steamcmd +login $USERNAME \
-  +run_app_build abs/path/to/app_build.vdf \
-  +quit
-```
-
-This is fine, but deploying this way requires N + 2 steps where N is the number of platforms you’re targeting. First you have to build your game for each platform, and then you have to put all the files somewhere relative to your VDF script, and then you have to run `steamcmd`.
-
-Instead of going through this process manually, I automate the whole thing with the Zig build
-system. I have my `build.zig` script build the game for all platforms, and then use a
-`WriteFile` step to create the directory structure expected by my VDF in the cache
-<sup>[1](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/#fn-1)</sup> including copying the VDF
-script into that directory so that the relative paths in the VDF files are correct.
-
-Then I invoke steamcmd. Note the `make_absolute` flag, Valve went out of their way to make `steamcmd` require absolute paths for some reason. I [added support](https://codeberg.org/ziglang/zig/pulls/35621) for absolute path args to Zig’s build system specifically for this use case. Please don’t abuse it. ¯\*(ツ)*/⁠¯
-
-```
-const run_app_build_alpha = b.addSystemCommand(&.{"steamcmd"});
-run_app_build_alpha.addArgs(&.{ "+login", "$USERNAME" });
-run_app_build_alpha.addArg("+run_app_build");
-run_app_build_alpha.addFileArg2(
-  app_build_vdf.path(b, "app_build.vdf"),
-  .{ .make_absolute = true },
-);
-run_app_build_alpha.addArg("+quit");
-```
-
-And that’s it! Now we can deploy with `zig build deploy`.
-
-[^](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/#fn-1-ref-1) 
-We deploy from the cache rather than from `zig-out` as `zig-out` accumulates
-results, whereas the cache directory we deploy will only contain files from our current build.
-
-- I preprocess the VDF script to replace %VERSION% with the result of git describe --always --broken to give the build a description in the Steamworks web UI. If this PR is merged by the time you’re reading this then you can use that instead of writing a one-off tool to do this. I also support dry runs this way.
-- I deploy my game data to a separate depot so that I don’t need to reupload it for every platform, although I am forced to reupload it on macOS as Valve doesn’t appear to provide a way to install depots at a platform dependent location (e.g. inside the resource bundle).
-- When running a deploy step, I have the game build depend on a +login only step. This allows Steamworks to cache the credentials so that I can kick off a release build, and then walk away without being prompted for user input again when it finishes.
-
-![](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/builds.png) ![](https://gamesbymason.com/blog/2026/porting-nyc-to-macos/vincent-adultman.webp)
-
-You owe it to yourself to get this stuff right! The easier it is to get new builds in the hands of players, the more often you’ll do it. The more often you get feedback on your builds, the better your game will be.
-
-This post was a bit dense but it took me longer to write it than it did to do the work. If you’re working in Zig, C, or C++, cross compilation may be easier than you think. :)
-
-If you like deck builders, wishlist *Now You’re Cooking!* on [Steam](https://store.steampowered.com/app/4327580/?utm_source=w) and you’ll get an email when I release the demo!
+Feel free to follow or reach out to me on Twitter 1 before it dies and
+          I have to move to a different Twitter.
