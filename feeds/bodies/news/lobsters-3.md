@@ -1,154 +1,138 @@
-Any edge not shown goes to an error state. If you can start in `ACC`, follow
-the edges for each byte in your input and end up back in `ACC`, your string is
-valid UTF-8.
+age’s job is to keep your files confidential for a long time in the future. Due
+to [recent updates to quantum cryptanalysis timelines](https://words.filippo.io/crqc-timeline/),
+we don’t believe age’s original X25519-based keys are up to that job anymore,
+and you need to take action.
 
-Some C code implementing the above DFA is as follows. It highlights some of the
-neat features that our new automaton supports, namely quick branchless
-transitions as a [shift-DFA](https://gist.github.com/pervognsen/218ea17743e1442e59bb60d29b1aa725),
-trivial parallel evaluation, and instant error recovery.
+**Your files encrypted with legacy keys could become retroactively decryptable in
+the future, sooner than most of us anticipated.** You need to generate new
+post-quantum keys, and you need to re-encrypt files that were encrypted with
+legacy non-PQ keys.
 
-```
-#include <stddef.h>
-#include <stdint.h>
+If a file encrypted with legacy non-PQ keys is public or anyway recorded by an
+attacker, you should assume its contents could become compromised in the future
+regardless of whether it is re-encrypted now.
 
-enum { DFA_ACCEPT = 2, DFA_SYNC = 16 };
-
-static const uint32_t DFA[256] = {
-    [0x00 ... 0x7f] = 0xcae2bb8a, [0x80 ... 0x8f] = 0xaef05f22,
-    [0x90 ... 0x9f] = 0xbff05f22, [0xa0 ... 0xbf] = 0xbf905f22,
-    [0xc0 ... 0xc1] = 0xc6318cbb, [0xc2 ... 0xdf] = 0xcb8dc637,
-    [0xe0]          = 0xc6565dd9, [0xe1 ... 0xec] = 0xc8c7771d,
-    [0xed]          = 0xc63318cc, [0xee ... 0xef] = 0xc8c7771d,
-    [0xf0]          = 0xcbbaeeeb, [0xf1 ... 0xf3] = 0xc8c97725,
-    [0xf4]          = 0xc6546551, [0xf5 ... 0xff] = 0xc6318cbb,
-};
-
-uint32_t step(uint32_t s, uint8_t b) { return DFA[b] >> (s & 31); }
-int is_error(uint32_t s) { return !((0x4459a285 >> (s & 31)) & 1); }
-int partial(uint32_t s) { return (0x92283845 >> ((s + 12) & 31)) & 3; }
-
-size_t utf8_valid_up_to(const uint8_t *buf, size_t len) {
-    uint32_t s = DFA_ACCEPT, t;
-    size_t i = 0;
-    for (; i + 32 <= len; i += 32) {
-        uint32_t s1 = s, s2 = DFA_SYNC;
-        for (int j = 0; j < 18; j++) {
-            s1 = step(s1, buf[i + j]);
-            s2 = step(s2, buf[i + j + 14]);
-        }
-        if (is_error(s1) | is_error(s2)) break;
-        s = s2;
-    }
-    for (; i < len && !is_error(t = step(s, buf[i])); i++) s = t;
-    return i - partial(s);
-}
-```
-
-Note that a proper UTF-8 validation routine should at the very least have hot
-paths for ASCII, this is just an example. And while the above definitely doesn’t
-beat [simdutf](https://github.com/simdutf/simdutf), it runs only ~2.5x slower
-on my Apple M5 laptop when validating Chinese, which isn’t bad for ~30
-lines of scalar code. Compared to Björn Höhrmann’s [minimal C UTF-8
-validator](https://bjoern.hoehrmann.de/utf-8/decoder/dfa/), the above runs 9
-times faster in the same benchmark.
-
-## [State machine](https://orlp.net/blog/utf8-dfa/#state-machine)
-
-Our state machine isn’t minimal, but that’s on purpose. It has three nice properties:
-
-1. Like Per Vognsen’s [shift-DFA](https://gist.github.com/pervognsen/218ea17743e1442e59bb60d29b1aa725), this state machine can be encoded so each transition is a byte lookup into an array of magic constants followed by a bit shift. Their original implementation packed the constants as `uint64_t`s, this one fits them in `uint32_t`s through the use of a SAT solver and overlapping the constants, reducing the lookup table from 2 → 1 KiB.
-2. Because we do not merge states which have consumed a different number of bytes of a partial codepoint, error recovery is trivial. In case of an error we can directly read off from the state machine how many bytes we consumed, go back that much, and insert a replacement character if desired.
-3. An extra `SYNC` state is added to the state machine, which absorbs continuation bytes. This makes it super easy to do parallel validation, allowing the shift-DFA to run almost twice as fast as previous shift-DFA UTF-8 validators due to instruction-level parallelism. The trick is to overlap the end of one chunk of bytes with the start of the next chunk by 4 bytes (since no valid codepoint can be > 4 bytes). The first parallel run will validate the overlap, and the second can synchronize on it. If there was an error in these four bytes the second DFA’s state will be nonsense, but the first will catch the error safely.
-
-## [Shift-DFA](https://orlp.net/blog/utf8-dfa/#shift-dfa)
-
-I would highly recommend reading Per Vognsen’s original
-[shift-DFA](https://gist.github.com/pervognsen/218ea17743e1442e59bb60d29b1aa725)
-exposition, but in short, if you have a finite automaton with a limited
-number of states and symbols, you can store a transition table.
-
-It seems natural to store per state what transition to take for each symbol:
-$$(\mathrm{State} \times \mathrm{Symbol}) \to \mathrm{State},$$
-but if you have a very small number of states it is actually more efficient to
-store for each symbol how each state transitions:
-$$\mathrm{Symbol} \to (\mathrm{State} \to \mathrm{State}).$$
-This is for two reasons:
-
-1. The memory lookups can all be done in parallel, off the critical dependency chain, as each lookup only depends on its symbol, not the previous state.
-2. All the information needed for a $\mathrm{State} \to \mathrm{State}$ function can be stored in one register (naive encoding is $n \cdot \lceil \log_2 n \rceil$ bits for $n$ states). If you choose your state indices cleverly, doing a state transition can even be a single operation after the lookup, e.g. for at most 32 states: `state = table[symbol] >> (state % 32)` On most hardware shift counts automatically wrap around, making the mod free, as long as it’s 32 or 64.
-
-I’m not clever enough, so a SAT solver was used to pack the shift-DFA transition
-table into `uint32_t` magic constants. It is somewhat surprising this fit at
-all, since we have thirteen states, meaning we need 4 bits to encode a
-transition target, and ${13 \times 4 = 52}$ bits to store it naively. Worse
-still, since we want to target `uint32_t` magic constants, our natural modulo is
-32, meaning five bits define a state. Luckily we can overlap the bits of
-neighboring states, if the start of one matches the end of another.
-
-To make it fit I still had to be a bit creative: there isn’t a single error
-state. Instead, we have 32 possible states, of which 12 are valid and 20 are
-invalid. The only requirement on the invalid states is that they remain invalid
-on every transition. Luckily checking if a state is valid can still be done with
-just one shift into a bit vector.
-
-What follows is the [Z3](https://en.wikipedia.org/wiki/Z3_Theorem_Prover) code
-to find our magic DFA constants, it runs in ~15 minutes on my machine.
+age v1.3.0 and rage 0.13.0 introduce support for new post-quantum key types. The
+age v1.4.0 and rage 0.13.0 commands warn about any use of legacy non-PQ keys,
+and change the `age-keygen` and `rage-keygen` default to post-quantum keys.
+Future versions of age and rage will block encrypting with legacy non-PQ keys.
 
 ```
-from z3 import *
-
-STATES = 'ACC SYNC 1/2 1/3 2/3 1/4 2/4 3/4 E0 ED F0 F4'.split()
-CONT = {'SYNC': 'SYNC', '1/2': 'ACC', '1/3': '2/3', '2/3': 'ACC',
-        '1/4': '2/4', '2/4': '3/4', '3/4': 'ACC'}
-CLASSES = {
-    '00-7f': {'ACC': 'ACC', 'SYNC': 'ACC'},
-    '80-8f': {**CONT, 'ED': '2/3', 'F4': '2/4'},
-    '90-9f': {**CONT, 'ED': '2/3', 'F0': '2/4'},
-    'a0-bf': {**CONT, 'E0': '2/3', 'F0': '2/4'},
-    'c0-c1 f5-ff': {},
-    'c2-df': {'ACC': '1/2', 'SYNC': '1/2'},
-    'e0': {'ACC': 'E0', 'SYNC': 'E0'},
-    'e1-ec ee-ef': {'ACC': '1/3', 'SYNC': '1/3'},
-    'ed': {'ACC': 'ED', 'SYNC': 'ED'},
-    'f0': {'ACC': 'F0', 'SYNC': 'F0'},
-    'f1-f3': {'ACC': '1/4', 'SYNC': '1/4'},
-    'f4': {'ACC': 'F4', 'SYNC': 'F4'},
-}
-
-# The offset of valid state s, and the word of class c.
-off = {s: BitVec(s, 32) for s in STATES}
-word = {c: BitVec(c, 32) for c in CLASSES}
-valid = lambda x: Or([x == o for o in off.values()])
-
-# Each state has a unique offset below 32.
-solver = Solver()
-solver.add(*[ULT(o, 32) for o in off.values()])
-solver.add(Distinct(*off.values()))
-
-for c, trans in CLASSES.items():
-    step = lambda o: LShR(word[c], o) & 31
-
-    # State s should go to its target state or error.
-    for s in STATES:
-        if s in trans:
-            solver.add(step(off[s]) == off[trans[s]])
-        else:
-            solver.add(Not(valid(step(off[s]))))
-
-    # Error states only transition to error states.
-    for e in range(32):
-        e = BitVecVal(e, 32)
-        solver.add(Or(valid(e), Not(valid(step(e)))))
-
-solver.check()
-model = solver.model()
-for s in STATES:
-    print(s, model[off[s]])
-for c in CLASSES:
-    print(c, f'{model[word[c]].as_long():08x}')
+$ age --version
+v1.4.0
+$ age-keygen -o pq.txt
+Public key: age1pq18e[... 1950 more characters ...]
+$ age -d -i old.txt file.age | age -e -i pq.txt -o new.age
+age: warning: the encrypted file could be decrypted by a future quantum computer, see https://age-encryption.org/pq-warning
 ```
 
-I’d like to thank Thom Chiovoloni for their discussions and their earlier work
-on packing the lookup tables using Z3, and Max Hollmann for bringing shift-DFA
-UTF-8 validation to my attention at RustWeek 2026 and exchanging further
-thoughts.
+You can opt-in to the block by setting `AGE_PQC_REQUIRED` to
+`ALLOW_ONLY_DECRYPT` (the future default) or `YES` (which will also block
+decryption). You will be able to opt-out from the block by setting it to
+`ALLOW_INSECURE` (the current default).
+
+You can separately opt-out of the warnings by setting `AGE_PQC_WARNINGS` to
+`SILENCE_I_KNOW_ITS_NOT_SAFE`. You can also set it to `VERBOSE` to get more
+details about which keys are not post-quantum and need replacing.
+
+### What about password encryption?
+
+Password-encrypted files (`age -p`) are already post-quantum and require no
+action. (Concerns about symmetric key sizes and quantum computers [are
+misguided](https://words.filippo.io/128-bits/).)
+
+### How can I tell if a key is secure?
+
+The following prefixes indicate a secure, post-quantum key:
+
+- age1pq1…
+- AGE-SECRET-KEY-PQ-1…
+- age1tagpq1…
+
+You can usually tell if a *public* key is post-quantum because it is very long.
+(Private keys are the same length as legacy non-PQ keys.)
+
+Most other keys are not post-quantum, including:
+
+- age1… with no second 1
+- AGE-SECRET-KEY-1…
+- ssh-ed25519 AAAA…
+- ssh-rsa AAAA…
+- age1tag1…
+- age1yubikey1…
+- age1se1…
+- age1tpm1…
+
+You can test a key by using it with age v1.4.0 or rage 0.13.0 and
+`AGE_PQC_REQUIRED=YES`.
+
+### How can I tell if a file is secure?
+
+Use `age-inspect` with age v1.4.0.
+
+```
+$ age-inspect secrets.age
+secrets.age is an age file, version "age-encryption.org/v1".
+
+This file is encrypted to the following recipient types:
+  - "mlkem768x25519"
+
+This file uses post-quantum encryption.
+
+[...]
+```
+
+```
+$ age-inspect legacy.age
+legacy.age is an age file, version "age-encryption.org/v1".
+
+This file is encrypted to the following recipient types:
+  - "X25519"
+
+This file does NOT use post-quantum encryption.
+
+[...]
+```
+
+### What about the YubiKey plugin?
+
+age-plugin-yubikey 0.6.0 can generate new hybrid post-quantum keys on all
+supported YubiKeys.
+
+The post-quantum component of these keys is stored PIN-protected on the YubiKey,
+and the public keys and files are secure against quantum computers. However, an
+attacker with a quantum computer can bypass touch enforcement and extract the
+key with access to the YubiKey and the PIN. This is the best that can be done
+until hardware support for ML-KEM is rolled out.
+
+### What about other plugins?
+
+age v1.4.0 and rage 0.13.0 warn about encrypting files using plugins that don’t
+actively assert post-quantum security.
+
+Please refer to the documentation of each plugin for guidance.
+
+Plugin authors are encouraged to implement either `age1tagpq1…` or `age1pq1…`
+public keys, which also avoid the need for the plugin at encryption time, or to
+assert the `postquantum` [label](https://c2sp.org/age-plugin#phase-2-plugin-bi-directional).
+Note that a new `mlkem768p256tagv2` stanza type was [recently
+introduced](https://github.com/C2SP/C2SP/pull/402).
+
+### What about SSH keys?
+
+Encrypting to SSH keys was always a hack, because SSH keys are authentication
+keys, not encryption keys. With RSA and ECC, there was a way to use an
+authentication key pair to encrypt. With post-quantum algorithms, there is not.
+
+Encrypting to SSH keys is over.
+
+### What about library use?
+
+The `filippo.io/age` Go module and `age` Rust crate also support post-quantum
+keys from age v1.3.0 and rage 0.13.0. They do *not* print warnings to stderr.
+
+From age v1.4.0 and rage 0.13.0, generating and encrypting to legacy non-PQ keys
+is deprecated. Note that Go and Rust deprecations *do not* remove support or
+change runtime behavior; they are only surfaced by IDEs and linters. The Rust
+crate also provide `legacy` and `legacy-decrypt` build-time feature flags,
+currently enabled by default.

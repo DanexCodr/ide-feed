@@ -1,123 +1,144 @@
-I'm working on a new thing right now, temporary slogan: *Disrupt the Attention Industry by giving you worms* -- fun! Nematodes are fascinating animals. That being said, I found myself stuck in another stress/procrastination loop. In short, I couldn't focus, tried to focus, failed at focus, and spent the next few hours writing and reading a poem.
+> **tl;dr** [borrIR](https://github.com/fzakaria/borrir) is a borrow checker, a
+> zero-libc standard library (`libir`), and a bitcode package manager for raw
+> LLVM IR. Try it live in the [browser playground](https://fzakaria.github.io/borrir/), 
+> and commit yourself to the *agentic engineering way of life*.
 
-We're working with the [Garage Door Up](https://untested.sonnet.io/notes/work-with-the-garage-door-up/) as much as we can here, and I felt like this is an angle/experience that a) is real, it happens b) isn't mentioned that often.
+Welcome AI disciples. This post is for you.
 
-*(if you know/are a designer/developer/tinkerer who prototypes their work with poems -- let me know about them or [Say Hi](https://untested.sonnet.io/notes/say-hi/)!)*
+We are just past the year mark when [Opus 4.5 was released](https://www.anthropic.com/news/claude-opus-4-5)
+on November 24, 2025, when the way in which we craft and generate code changed overnight.
+We ushered in the era of *agentic coding*, where AI agents can autonomously generate,
+modify, and reason about code with minimal human intervention.
 
-![](https://untested.sonnet.io/notes/let-me-give-you-worms/KOTPE3-8fo-1586.png)
+Despite the loss of joy that comes with knowing the codebase inside and out or bickering
+with my friends about esoteric language features, there is no denying how much more prolific
+I have become by embracing the *agentic engineering way of life*.
 
-This note documents the process of dealing with creative blockers, getting past them, reported from a fresh, first-person perspective. First, I'll show you the poem. Then I'll show you how the (literary not literal) sausage was made. Then, if I have enough time, we'll think about it together.
+With the blindfolds on, the language du jour seems to be Rust for our dutiful clankers.
+Anthropic even made a large splash at how they rewrote their whole messaging system from Python
+to Rust [[cite](https://newsletter.pragmaticengineer.com/p/how-anthropic-builds-software-in)]
+for those sweet sweet performance gains.
 
-Audio recording:
+After numerous projects coded 100% by agents, where I have had 0 insight into the code itself:
+why are we even bothering with a language at all?
 
-(if you're finding it hard to understand, the word you're looking for is either: *lost*, *lust* or *nematode*)
+Rust seems like a reasonable choice but it has its fair share of criticisms: complexity,
+slow compile times, and everyone seems to enjoy complaining about the generated build artifacts.
 
-## Why I never finish things
+[![A screenshot of a tweet by Andreas Kling: "using Rust means every couple of days you have to delete 100 GB of build files from your hard drive and apparently everyone just accepts this".](https://fzakaria.com/assets/images/derived/borrir-kling-rust-build-files-1023w.webp)](https://x.com/awesomekling/status/2125492836824912145?a=YsGdAghV1r7-0I1VXoo&s=20)
 
-> I was lost  
->
-> <s>I was lust</s>  
->
-> Seeking answers I travelled far  
->
-> Beyond the seven hills of course  
->
-> Beyond the Seas of Glass  
->
-> Beyond Meat™  
->
-> Towards a castle made of irises  
->
-> what the fuck  
->
-> I drank from a cup full of incense  
->
-> (wet and bitter)
->
-> There  
->
-> There, there  
->
-> I married a woman with bronze hair  
->
-> planted a son adopted a tree
->
-> Thus, finally they let me see Him  
->
-> see him, as one of them! Me!
->
-> One of them!
->
-> Lord Optimus the Wise the Wizard
->
-> So I asked him, standing there, dressed in a fur  
->
-> made of sulphur and bacterial waste  
->
-> Like some magnificent space bear  
->
-> <s>Ammonia based life form</s>  
->
-> Ammonia based motherfucker
->
-> MASTER!
->
-> How do I draw a nematode?
->
-> To which he said stroking his yellow beard:
->
-> *First, one must draw an owl*  
->
-> *then one must remove*  
->
-> *almost everything.*
+Of course the popular opinion now is that the compile-time verification of Rust from the
+borrow-checker is what gives it the appeal. Coupling provable-verification with the stochastic reasoning of AI
+agents seems to be the current trend.
 
-## How I wrote it
+[![A meme of a person saying "ackchyually" about the borrow checker](https://fzakaria.com/assets/images/derived/borrir-ackchyually-meme-800w.webp)](https://fzakaria.com/assets/images/borrir-ackchyually-meme.jpg)
 
-Poems tend to macerate in my head for a few days, as separate ingredients, then pop up when I'm about to do something else. If I give them enough attention at that time, I end up with enough to be able to remember and edit.
+Hear me out: a borrow checker does not require Rust.
 
-![](https://untested.sonnet.io/notes/let-me-give-you-worms/DMF19bZDSg-2420.png)
+To commit to the *agentic engineering* way of life, we need the implementation to be
+so low-level that you are disuaded from even looking at it.
 
-This something else was [Gentle Worms](https://untested.sonnet.io/notes/gentle-worms/) (*Getting*/*Racing* Worms? working title!). The idea is simple: instead of using alarms to track time, we fire gentle visual notifications that appear gradually on the screen. Superficially it's similar to [Pickle](https://untested.sonnet.io/notes/pickle/) (a metronome for attention). You spend time working on something, then, a few minutes later the [worms will come](https://untested.sonnet.io/notes/maggots-will-begin/).
+We need the LLM agents to code directly in assembly, but not any ordinary assembly.
+We need a form of assembly that carries enough type information to allow the agents to reason
+about memory safety without human intervention.
 
-#### Rough timeline: [How I wrote Nematode - incl. distractions](https://untested.sonnet.io/notes/how-i-wrote-nematode-incl-distractions/)
+We need LLVM IR as our assembly language, *with a borrow checker built on top of it*.
 
-### Timeline
+I built [borrIR](https://github.com/fzakaria/borrir). It is a borrow checker for LLVM IR, 
+designed to enforce memory safety at the assembly level. Check out [the playground](https://fzakaria.github.io/borrir/#playground) for an interactive demo.
 
-1. Stuck on the copy
-2. Freestyle writing the copy
-3. Unstructured, just dumping ideas on paper to separate the precious ones from the actually useful ones (Kill your darlings, their bones are the best fertiliser) Ideas from this drawing:
+Wtf did I just build?<sup>[1](https://fzakaria.com/2026/11/27/programming-languages-are-for-humans#fn:agents)</sup>
 
-- the page should have a sliding nav, a giant worm
-  - did you know that nematodes can range in size from microscopic to several meters (time to add [what if I were a whale mom?](https://en.wikipedia.org/wiki/Placentonema_gigantissima) to my nocturnal rumination repertoire)
-- explain how it works with a single drawing
-  - how to explain alarms vs. gentler gradual nudges (using my drawing style)?
-- should add the visual style comparison -- the name is tongue in cheek, and there's nothing creepy about the app itself, but hey we're talking about tiny worms, and that carries some (wriggly) baggage (or even worse -- evokes a certain local idiom I heard long time ago)
-  1. Write the poem again, sketches in Ensō then in a regular text editor
-    1. each iteration gets a new fresh copy
-    2. the final copy edited in-place
+`borrIR` is a static analysis pass that sits in front of `llvm-as` (assembler for LLVM IR).
+It parses textual LLVM IR (or disassembles `.bc` bitcode via `llvm-dis`), builds each
+function’s control-flow graph, tracks pointer provenance, and runs a forward
+fixed-point dataflow analysis to enforce affine ownership.
+*All the fancy stuff Rust’s borrow checker does, but at the LLVM IR level.*
 
-1. I feel too distracted, I move on to writing with pen and doodles:
-  1. 
-2. Write again in Ensō and then just here
-  1. each iteration gets a new fresh copy
-  2. the final copy edited in-place
-3. I read it aloud while writing and editing
-4. I end up spending more time reading it than writing I keep all recordings I feel a bit self-conscious, but it's not a hard distraction to deal with. There's no goal, there's implicit honesty, there's the fact that I'm doing something I care about.
-5. I walk the dog and listen to the poem with Luna. She laughs.
+Here is the same use-after-move bug in Rust on the left and raw LLVM IR on the
+right:
 
-End state: I'm excited. I'm happy. I haven't moved the needle on the code or design or the copy directly. But, I found the needle! I managed to replenish the resource that was missing: equanimity, feeling safe to explore, focus. Next idea: write this article.
+```
+fn bad_move() -> i64 {
+    let mut buf = Box::new(42i64);
+    consume(buf);
+    *buf
+}
+```
 
-## What did I learn?
+```
+declare noalias ptr @libir_alloc(i64)
+declare void @consume(ptr "borrir.own")
 
-As I'm writing this 4 nematodes are crawling on the screen, trying to get into the tub. I'm looking forward to working with them. Success? Success!
+define i64 @bad_move() {
+entry:
+  %buf = call noalias ptr @libir_alloc(i64 64)
+  store i64 42, ptr %buf
+  call void @consume(ptr %buf)
+  %x = load i64, ptr %buf
+  ret i64 %x
+}
+```
 
-![](https://untested.sonnet.io/notes/let-me-give-you-worms/74LZ9I_4-E-1918.png)
+We can then run `borrir check` on the LLVM IR file and get a diagnostic
+equivalent to what Rust’s borrow checker would produce for the same use-after-move bug.
 
-Write poetry. Forget everything you've learned about it when you were a kid. Almost everyone can doodle, dance, sing. Accept that you might give it up immediately or after a few months. Write for yourself, but always with another (real or otherwise) person in mind.
+```
+$ borrir check examples/bugs/use-after-move.ll
+error[E0001]: use of moved pointer `%buf` (root `%buf`)  --> examples/bugs/use-after-move.ll:10:3 (in @use_after_move)
+   |
+ 9 |   call void @consume(ptr %buf)
+   |   ---------------------------- ownership of `%buf` moved into `@consume` here   |
+10 |   %x = load i64, ptr %buf
+   |   ^^^^^^^^^^^^^^^^^^^^^^^ value used here after move
+   |
+   = help: borrow `%buf` with `readonly` instead of moving it, or finish reads before calling `@consume`
+```
 
-The point is not to get the best or even passable drawing, song, poem out there. If you made a drawing or a quick draft of a poem, it's there, you made it. Congratulations.
+> **Aside**
+> For those wanting the juicy compiler details: borrIR gets **Non-Lexical
+> Lifetimes (NLL)** almost for free. In early Rust a borrow lasted until the
+> closing `}` of its scope, even if you never touched the reference again.
+> Fixing that meant inventing MIR so the compiler could track where each
+> reference was last used. LLVM IR has no scopes to begin with.
+> Simplicity wins.
 
-Try to read poetry aloud, yours or otherwise. If you feel self-conscious about it, read it to a dog or your favourite fern. If you don't have a dog, or a fern, hit me up and I'll set up a call with Mango.
+As of the first release, the checker reports eight error classes (`E0001`–`E0008`) and one warning from use after move to laundering a pointer through `inttoptr`. You can see the full list of error classes and the warning on [the borrIR documentation](https://fzakaria.github.io/borrir/#rules).
 
-I can think of few greater pleasures than reading a poem to yourself.
+In the pursuit of pure blind agentic engineering zeal, I decided to abandon all libraries that might have been generated by higher-level languages and rely solely on our verified LLVM IR modules.
+
+`borrir` includes a set of verified LLVM IR modules for common low-level operations, `libir`, such as memory allocation, I/O, and string manipulation, all of which pass the borrow checker itself. Think of these as the replacement for the standard libraries you would normally get from C or Rust: `libc` and friends.
+
+No `crt0`, no `libc`, no dynamic linker.
+
+The binaries produced by this pipeline are fully static ELF executables, with no dependencies on `libc` or any other external libraries.
+They are incredibly small and self-contained, and the build process itself produces very little overhead or intermediate artifacts.
+
+> **Aside**
+> You actually have to ask LLVM to disable passes such as `LoopIdiomRecognize`, otherwise
+> LLVM will happily rewrite your hand-written loops into calls to standard library functions,
+> which then fail to link if you don’t have `libc`.
+
+There is even a package-manager built into `borrir` for handling pre-assembled `.bc` packages,
+making it easier to share and reuse verified LLVM IR modules. Details are unimportant
+for this post but suffice it to say that we can build a complete ecosystem purely
+out of verified LLVM IR modules.
+
+This has been a nagging thought bugging me for the last few months as I have gotten more-and-more
+comfortable with having projects purely written by an LLM agent.
+
+I already trust the compiler to turn whatever language I write into correct,
+optimized assembly, and I never read that output. Having the agent write LLVM IR
+directly is the same trust, moved one layer up.
+
+The borrow checker is what makes that trust reasonable. It is a safety net for
+me and a feedback loop for the agent. Ownership is checked one function at a
+time, so the agent does not have to hold the whole program in its context to
+know who frees what.
+
+Try breaking the borrow checker in the
+[live WebAssembly playground](https://fzakaria.github.io/borrir/), or poke around
+the [repo](https://github.com/fzakaria/borrir) and run `nix run
+github:fzakaria/borrir -- run examples/hash-demo`.
+
+Programming languages are for humans. Nobody asked the clankers if they wanted one.

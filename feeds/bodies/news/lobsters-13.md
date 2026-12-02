@@ -1,73 +1,238 @@
-TL;DR: Using “clever CSS tricks” for [Tufte CSS](https://edwardtufte.github.io/tufte-css/), or sidenotes, is probably a bad idea, as inlining sidenotes as the official Tufte CSS does can cause trouble for browser reader modes or mobile devices.
+A few years ago I went to a talk by [Sydney Padua](https://en.wikipedia.org/wiki/Sydney_Padua), about [her book](https://en.wikipedia.org/wiki/The_Thrilling_Adventures_of_Lovelace_and_Babbage) and [the project](https://blog.plan28.org/) to build [Charles Babbage](https://en.wikipedia.org/wiki/Charles_Babbage)’s [Analytical Engine](https://en.wikipedia.org/wiki/Analytical_engine). She showed [some 3D animations](https://www.youtube.com/watch?v=gODpK9dTEWc) she had made of some parts of it. It was inspiring stuff and got me interested in the idea of making a mechanical computer. But Babbage’s machine is enormous and may never be built!
 
-> This is an expansion of [my rant in a comment on Lobsters](https://lobste.rs/s/rwdufq/anti_patterns_software_blogging#c_3ph2xb) about Tufte CSS. I think it might be helpful to have something you can link to, with screenshots/demonstrations of how things might fail. So here we go.
->
-> However, before we start, please note that this page is not designed for viewing on narrow screens like phones. So if you *are* reading on a mobile device, I would recommend scrolling through the post for a feeling of sidenotes, and then turning on Reading Mode (if your browser has one).<sup>[1](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.unsupported)</sup>
+![A Lego model of two numbered wheels](https://timhutton.github.io/assets/LegoDifferenceEngineComponent2.jpg)  
 
-I tested the page on Firefox and (Ungoogled) Chromium. If your browser supports Reading Mode but you can’t open this page with it, please let me know!
+*Image: A Lego model of part of the Difference Engine I made for a workshop. It has two numbered wheels, with cogs underneath showing that when you rotate one they both rotate. You can interpret their movement as adding two numbers together.*
 
-## 1. Tufte CSS Sidenotes/Margin Notes[¶](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#tufte-css-sidenotes-margin-notes)
+In 2010 I [made a computer](https://timhutton.github.io/2010/03/10/30984.html) in a 2D cellular automata, based on a design from 1968. But it was [enormous](https://timhutton.github.io/2011/11/01/35566.html) and may never be run to completion!
 
-Sidenotes are nice, and [Tufte CSS](https://edwardtufte.github.io/tufte-css/#sidenotes) beautifully demonstrates a way to incorporate sidenotes into the Web to be compatible with both wider views and narrower screens, with a little bit of CSS magic. <sup>[2](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.example)</sup>
+More recently (October 2026) I went to an exhibition by [Madeleine Shepherd](https://www.madeleineshepherd.co.uk/) where she showed some of her [cellular automata knitting](https://www.madeleineshepherd.co.uk/gallery_779383.html).
 
-Tufte CSS builds its sidenotes and margin notes upon inlined HTML elements plus a rather well-known CSS checkbox trick:
+![Madeleine Shepherd demonstrating her work on a knitting machine](https://timhutton.github.io/assets/MadeleineShepherdUnconformitiesExhibition.jpg)   
 
-1. You write your sidenote inline, like this: As it is one of the few styles that default to using serif fonts ( they use [the ET Book font](https://github.com/edwardtufte/et-book), a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte ), I love Tufte CSS nevertheless.
-2. Then, you wrap your note up with a `span` element with a label as the sidenote reference: As it is one of the few styles that default to using serif fonts `<label>...</label><span class="sidenote"> ` ( they use [the ET Book font](https://github.com/edwardtufte/et-book), a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte )`</span> `, I love Tufte CSS nevertheless.
-3. With `tufte.css`, the note should now be extracted from its context by browsers’ layout engines, and displayed on the side, just like any sidenote does: As it is one of the few styles that default to using serif fonts ( they use [the ET Book font](https://github.com/edwardtufte/et-book), a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte ), I love Tufte CSS nevertheless. Sidenotes are automatically numbered using [CSS counters](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Counter_styles/Using_counters) in Tufte CSS. (This page doesn’t do that, though.)
-4. Since sidenotes take a significant portion of horizontal space, they don’t really fit on mobile screens or narrow browser windows: You probably don’t want your text to get clamped to the left half of the already narrow screen: As it is one of the few styles that default to using serif fonts ( sidenote ), I love Tufte CSS nevertheless. Or, if you *are* reading on a rather narrow screen right now, you probably don’t want your text to look like this page. :p Tufte CSS makes use of [the checkbox CSS hack](https://css-tricks.com/the-checkbox-hack/) to make sidenotes collapsible on narrower screens: As it is one of the few styles that default to using serif fonts ( they use [the ET Book font](https://github.com/edwardtufte/et-book), a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte ), I love Tufte CSS nevertheless. (For the sake of demonstration, I didn’t style the checkbox. You may try toggling the checkbox to see how it controls the display of the “sidenote”.)
+*Images: Madeleine Shepherd demonstrating her work on a knitting machine.*
 
-This sounds really good: mobile-friendly, JavaScript-less sidenotes! Also, arguably, sidenotes are actually better suited on the web than footnotes, as web pages are quite different from book pages, and the footnotes, if placed in the “footer” of a web page, can be a pain to navigate to.<sup>[3](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.backlink)</sup> I’ve seen quite a few blog sites heavily using Tufte-CSS-like sidenotes and they all work pretty well… until they don’t.
+She was using a knitting machine which if you haven’t seen one is a device of some complexity. A carriage is pulled left and right across a bed of needles. Punched cards or a computer can be used to tell the machine which color to use for each stitch.
 
-## 2. Inline Sidenotes Break Semantics[¶](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#inline-sidenotes-break-semantics)
+And I’m thinking:
 
-The main problem is that HTML does not really expect a less important, collapsible, floating, potentially `display: block` element to reside in a paragraph. And text selection, reader modes, screen readers, etc. all build on the same premise.
+*These cellular automata are simple systems, could we implement them on the knitting machine with some cogs or something?*
 
-### 2.1. Non-intuitive text selection[¶](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#non-intuitive-text-selection)
+*Furthermore, if we used one of the universal cellular automata, it would actually become a full computer in its own right!*
 
-Text selection can be non-intuitive with inline sidenotes:
+And thus the Rule 110 Knitting Computer project was born.
 
-> As it is one of the few styles that default to using  serif fonts  They use [the ET Book font](https://github.com/edwardtufte/et-book), a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte. , I love Tufte CSS  nevertheless.
+## Operation:
 
-The above showcases what text you will actually select if you drag your mouse from “serif fonts” to “Tufte CSS”. I’m not sure what most people would expect when they try to select (and maybe copy) from “serif fonts” to “Tufte CSS”, but I certainly don’t want the sidenote to be included, as the selected/copied text will be:
+### Pegs:
 
-> serif fonts  They use the ET Book font, a font designed by Dmitry Krasny, Bonnie Scranton, and Edward Tufte.  , I love Tufte CSS
+[Rule 110](https://mathworld.wolfram.com/Rule110.html) operates on a binary tape: 00000011010111011101111101010110000000
 
-It can certainly get more chaotic if you put more sentences or block elements into your sidenotes; or it may be less so, depending on whether you spend the time to tailor the sidenote clauses to their context.
+At each step the new value at a position is given by the current value and those of its neighbors:
 
-### 2.2. Puzzling text flow[¶](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#puzzling-text-flow)
+| Current pattern | 111 | 110 | 101 | 100 | 011 | 010 | 001 | 000 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| New state for center cell | 0 | 1 | 1 | 0 | 1 | 1 | 1 | 0 |
 
-Reader modes<sup>[4](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.reader-modes)</sup> (and [`M-x eww`](https://doc.emacsen.de/eww/overview.html), if I may, or any other text-mode browsers) and screen readers follow more or less the same [DOM](https://developer.mozilla.org/en-US/docs/Web/API/Document_Object_Model)-based logic. They ignore those fancy CSS stylings and lay out text as it appears in the DOM, just like our previous text selection example. This means [what looks like a pretty sidenote](https://edwardtufte.github.io/tufte-css/#sidenotes:~:text=In%20print%2C%20Tufte%20has%20used) might turn out to be disastrous:
+Starting from 000000010000000 (a single black cell) we get this pattern:
 
-> In print, Tufte has used the proprietary Monotype BemboSee Tufte’s comment in the Tufte book fonts thread. font.
+![An array of small black and white squares making a speckled triangle growing towards the bottom left.](https://timhutton.github.io/assets/rule110.png)  
 
-The above text copies and pastes (and also displays in Firefox Reader View) like this:<sup>[5](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.bembosee)</sup>
+*Image: The output of rule 110 starting from a single cell in state 1.*
 
-> In print, Tufte has used the proprietary Monotype BemboSee Tufte’s comment in the Tufte book fonts thread. font.
+In our implementation we use sliding pegs as the data tape:
 
-And EWW displays it like:
+![A computer rendering of some short cylinders sitting on vertical slots in a horizontal tape.](https://timhutton.github.io/assets/pegs_closeup.png)   
 
-> In print, Tufte has used the proprietary Monotype Bembo[ ] See Tufte’s comment in the Tufte book fonts thread. font.
+*Image: A tape of pegs. Most are in the 0 position (down). One of them is in the 1 position (up).*
 
-And [TalkBack](https://en.wikipedia.org/wiki/TalkBack) reads it (when opened in Firefox for Android) as follows:
+These pegs are designed to have a little friction, so that they don’t vibrate out of position. But not too much, as we need to push them around.
 
-> In print, Tufte has used the proprietary Monotype Bembo _ **one** _ **one** _ **space** _ See Tufte’s comment in the _ Tufte book fonts _ **link** _ thread. _ font.
+### Sensors:
 
-I’m not sure about TalkBack and other screen readers: to me, a sighted, English-as-a-second-language reader, inline sidenotes actually sound more “contextual” than sidenotes extracted into separate paragraphs. But as an Emacs user, I definitely wish these sidenotes worked better in text-mode browsers.
+The pegs are designed to work together with the sensors, which are little diamond shapes attached to rods. The rods are constrained to only move along their length, so as the carriage comes along the sensors translate the 0,1 position of a peg into a vertical motion of the rod.
 
-## 4. My Sidenotes[¶](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#my-sidenotes)
+![A blue sensor and an attached rod on a tape of pegs.](https://timhutton.github.io/assets/sensor_image.png) ![Three blue sensors labelled A, B, C and attached rods on a tape of pegs.](https://timhutton.github.io/assets/sensor_image2.png)
 
-Astute readers might have noticed that there are two (or three?) kinds of notes on this page:
+*Images, video: Sensors moving past fixed pegs. Firstly one sensor, then a group of three sensors reading from three neighboring pegs.*
 
-- Fake sidenotes, for demonstration purposes only. I didn’t bother implementing CSS counters for these notes, so they are always numbered “1”. Like this, I guess? Also, they don’t have backlinks.
-- Footnote-based notes:
-  - Footnotes around “[6](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.foot)”: instead of placing them at the bottom of the page, I manually placed them where I saw fit (like at the end of a section).
-  - Footnotes, displayed as sidenotes.[7](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.foot-side)
+The pegs cannot move beyond their end stops, which gives the sensors something to push against. This is what powers the mechanism.
 
-The fake ones are indeed written in raw HTML, but the footnotes are directly generated from my Org-mode file, with [a few workarounds](https://github.com/gudzpoz/nikola-orgmode/blob/5f41d555e2750c1ae2a9bc79f87ef446e0eac52c/init-experimental.el#L48-L100) to split up the footnote section. If you can convince your markup compiler to let you place the footnotes as you wish, then the following should generate the same footnotes-as-sidenotes for you:
+Note that the sensors don’t normally alter the peg positions but if the pegs are slightly out of position then the sensors will nudge them back. If the pegs are dramatically out of position then the sensor could go to the wrong side, or get jammed.
 
-1. Write your sidenotes as footnotes, and place them right below the paragraph that references them: `I'm sure this is also a CSS hack. [^1] [^1]: Feel free to roast me. :) Another paragraph. `
-2. Now that the DOM is semantically correct, we can use all kinds of CSS hacks to make the footnotes appear on the side.[8](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.grid) And then make sure the footnotes remain as non-float blocks of footnotes on mobile with media queries.
-3. Enjoy!
+### Logic components:
 
-However, as you might notice, other blog posts on this blog don’t actually use any sidenotes: there are only footnote blocks, whether you are on a mobile device or not.<sup>[9](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.other-blog)</sup> One of the reasons is that I don’t think I can make those sidenotes actually align with their references with CSS.<sup>[10](https://kyo.iroiro.party/en/posts/why-not-tufte-css/#fn.sidebar)</sup> But another reason is that I now think of “footnote blocks” as a way of manual “pagination” (or as lubricant, as a way to cheat when I’m too lazy to make two paragraphs logically coherent). I insert them where I see fit to insert a slight disruption, and just make sure they also look good and read smoothly in their textual, markup form, as plain-text files should.
+Following the work of [Anthony Zhang](https://anthony-zhang.me/blog/rod-logic/) we make use of components that perform the following operations:
+
+#### Invert:
+
+![A dark blue cog on a fixed axis inverts one rod (light blue) into another (magenta).](https://timhutton.github.io/assets/invertB.png)  
+
+*Image: A dark blue cog on a fixed axis inverts one rod (light blue) into another (magenta).*
+
+By adding a gear with a fixed axis between two rods as shown we can perform the following operation: b = 1 - a
+
+Note that the values here are in reference to the direction of the first rod.
+
+#### Average:
+
+![A dark blue cog with its axis mounted on a dark purple rod.](https://timhutton.github.io/assets/average.png)  
+
+*Image: A dark blue cog with its axis mounted on a dark purple rod.*
+
+By mounting a cog on a moving rod we can take the average of two rods: c = (a + b) / 2
+
+#### Multiply:
+
+![A green cog with two radii.](https://timhutton.github.io/assets/multiply_x2.png)  
+
+*Image: A green cog with two radii.*
+
+A gear with two radii can be used to multiply up the movement of a rod: b = a * 2
+
+Of course it could also divide by 2, or apply any other factor.
+
+#### Add/subtract:
+
+It is actually trivial to add or subtract a value - simply make the rod longer or shorter. You’ll see the occasional `-1` mentioned below which is there to make the math work but these are just absorbed in the placement of the rods and don’t need extra components.
+
+### Min/max:
+
+![A red rod is pushed by an orange rod, and held back by a light blue rod and a magenta rod.](https://timhutton.github.io/assets/minmax.png)  
+
+*Image: A red rod is pushed by an orange rod, and held back by a light blue rod and a magenta rod.*
+
+Rods can push/pull each other, applying a min/max operation. In the example shown: d = max(min(a,b), c)
+
+### Combining logic operations for rule 110:
+
+One simple way to express the 110 rule is: rule110(A, B, C) = (not(A) AND B) OR (B XOR C)
+
+With our gears we can achieve this as follows:
+
+```
+not_a = 1 - a
+not_b = 1 - b
+not_c = 1 - c
+f = (c + not_b) / 2
+g = f * 2 - 1 = c + not_b - 1 (using gear E)
+h = -g (using the opposite side of gear E)
+output1 = min(min(c, not_b), g)  # pushed forward by g, pulled back by c and not_b = c AND not_b
+output2 = min(min(not_c, b), h)  # pushed forward by h, pulled back by not_c and b = not_c AND b
+m = (b + not_a) / 2
+p = m * 2 - 1 (using gear N)
+j = (output1 + output2) / 2
+output3 = j * 2 = b XOR c (using gear K)
+output4 = min(min(b, not_a), p)  # pushed forward by p, pulled back by b and not_a = not_a AND b
+q = (output3 + output4) / 2 (q is the gear, r is the rod)
+t = q * 2 (using gear S)
+output5 = min(max(output3, output4), t)  # pulled back by t, pushed forward by output3 and ouput4
+        = (b XOR c) OR (not_a AND b) = rule110
+
+Total: 20 rods (a, b, c, not_a, not_b, not_c, f, g, h, output1, output2, m, p, j, output3, output4, q, t, r, output5)
+       11 gears (invert_A, invert_C, invert_C, F_gear, E, M_gear, N, J_gear, K, Q, S)
+```
+
+The names of components here correspond to the objects in the [Blender file](https://timhutton.github.io/assets/rule110.blend) which you can download to explore.
+
+To check the logic, see [rule110_components_table.ods](https://timhutton.github.io/assets/rule110_components_table.ods) which computes the truth table:
+
+![The truth table for our implementation of computing rule 110 using gears.](https://timhutton.github.io/assets/truth_table.png)
+
+Note that our mechanism isn’t a simple composition of AND, OR and NOT gates - we have saved a few gears and rods. And it might be possible to use still fewer moving parts.
+
+The whole mechanism looks like this:
+
+![Cogs and rods in different colors, computing the 110 rule from the values on three sensors.](https://timhutton.github.io/assets/mechanism.png)  
+
+*Image: Cogs and rods in different colors, computing the 110 rule from the values on three sensors.*
+
+The three sensors A, B, C run along the pegs as seen before. At the moment when each is directly aligned with a peg the output rod (dark blue) is in the correct position for the output of rule 110.
+
+### Actuators:
+
+To store the output we push a peg. But we can’t write it straight back to the input tape because this would affect the computation for the next step when the carriage moves along. So we write it to a separate tape for now, using actuators:
+
+![An actuator (dark blue) pushing a peg.](https://timhutton.github.io/assets/actuator.png)  
+
+*Image: An actuator (dark blue) pushing a peg.*
+
+This device physically pushes the peg one way or the other. Due to the way the sensors work, the range of movement isn’t the same as the full range of movement of the pegs, so we use little correctors (dark green) to nudge the pegs the remaining distance. These correctors are fixed to the carriage body (connections not shown) and don’t move with the actuator.
+
+Instead of using correctors we could use a gear to extend the movement of the actuators. This would work but would mean having more moving parts.
+
+### Updaters:
+
+Having written the output value to a peg in the second tape, we update the first tape after the machine has passed:
+
+![An updater (yellow) senses a peg in the bottom strip and pushes a peg in the top strip.](https://timhutton.github.io/assets/updater.png)  
+
+*Image: An updater (yellow) senses a peg in the bottom strip and pushes a peg in the top strip.*
+
+We directly connect a sensor to an actuator using a rod as shown.
+
+Note that we need two of these, as the carriage must work when travelling in either direction. The updater on the leading side doesn’t do any harm since the tapes are the same at that point.
+
+So by moving the carriage back and forth across a length of pegs we run the rule 110 cellular automata:
+
+![The machine after a few passes has computed a few iterations of the rule.](https://timhutton.github.io/assets/overview.png)  
+
+*Image: The machine after a few passes has computed a few iterations of the rule.*
+
+Note that the second tape has inverted pegs compared to the first one. This is just a quirk of how the sensors and actuators work.
+
+With the two updaters there is a total of 33 moving parts (22 rods, 11 gears) not counting the pegs.
+
+### Output:
+
+The pattern shown in the background of the image above is a visual placeholder for the output of the machine. The idea is that this will be knitting, which would actually hang down in the front. We haven’t worked out the details of the yarn selector but it would be controlled by sensor B, as shown with a little rod in the above image.
+
+## FAQs:
+
+**Q:** What stage is this project at?  
+
+**A:** The design stage. A sketch of the machine in action has been animated but lots of details are missing: support structures, output mechanism.
+
+**Q:** Can I 3D print the files?  
+
+**A:** No not yet! Lots of work will be needed to add the support structures that will hold the rods and gears in the right place. Much experimentation is needed. Please let me know if you want to try!
+
+**Q:** Will the machine work?  
+
+**A:** Not proven. There might be too much friction. Anthony Zhang showed that his components work but the sensor-peg interaction in particular is unknown.
+
+**Q:** How will the machine produce knitting?  
+
+**A:** Not designed yet. I have hope that we can make it work - in theory we just need to hold the right yarn in the right place at the right time. See the [videos by Sparks Curiosity](https://www.youtube.com/playlist?list=PLWDnfcUpk7PLQRvfuGytMauK_sR6CEwI9) for more about how knitting machines work. The separation of the pegs will likely need to be the same as the separation of the needles (typically 9mm or less) which could be tricky to manufacture.
+
+**Q:** How will the boundary conditions work? What happens at each end of each row?  
+
+**A:** In the current design this is unanswered, we just provide lots of pegs.
+
+**Q:** Can we program the machine to knit any pattern we want?  
+
+**A:** No. The output in the current design is simply the output of the rule 110 cellular automata. It’s Turing-complete so can *compute* any output but that output is encoded in the pattern in some way, not just appearing directly on the tape.
+
+**Q:** Can we get the machine to run rule 30 instead?  
+
+**A:** With a few different gears, yes! You could swap out the ‘CPU’ for a different one, or even one that has switches for different behavior.
+
+**Q:** How does this machine compare with other projects?  
+
+**A:** Anthony Zhang does [some comparison](https://anthony-zhang.me/blog/rod-logic/) of his gates to historical machines. I’ve seen a few other projects on youtube: [1](https://www.youtube.com/watch?v=-1nbC6IfMm0), [2](https://www.youtube.com/watch?v=QKnSRw_X2w4), [3](https://www.youtube.com/watch?v=zslHoquO5zk), [4](https://www.youtube.com/watch?v=Ubc7iNZ7MV8), [5](https://www.youtube.com/watch?v=GIQDA5Gnxkc). In general they seem slow or fragile.
+
+**Q:** Will we be able to use the machine to compute something useful?  
+
+**A:** No. Running rule 110 isn’t an efficient way to compute anything. Even the simplest programs would need tens of thousands or millions of pegs. This project is more of a proof of concept, as a demonstration of a simple computer.
+
+**Q:** What are the next steps?  
+
+**A:** Let me know if you think we should actually try to build this thing. We would need to add the support stuctures, make some test components, and design the knitting bits.
+
+## License:
+
+The [rule110.blend](https://timhutton.github.io/assets/rule110.blend) file is available under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) as work derived from that of Anthony Zhang: [https://anthony-zhang.me/blog/rod-logic/](https://timhutton.github.io/)
+
+The Python scripts are available under GPL3, as work derived from the Blender Python API: [https://www.blender.org/about/license/](https://www.blender.org/about/license/)
+
+All other files are available under CC BY-NC-SA 4.0.

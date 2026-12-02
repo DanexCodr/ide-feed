@@ -1,219 +1,167 @@
-When I was growing up, one of my favorite movies was [The Pink Panther
-(2006)](https://www.imdb.com/title/tt0383216/). Though there are quite a few
-classic exchanges in the film, [one in
-particular](https://youtu.be/eu-afVml4MM?si=XQFJFq_fygs3QyN4&t=111) has stuck
-with me over the years.
+One day, a customer was complaining about slow download speeds from one of our edge servers. Since the internet is full of unpredictability, complaints like that occasionally happen, but this time, there were no error codes. We couldn't reproduce the issue. The only thing we could see was lower traffic on the network interface. The strangest part was that it happened randomly, recovered on its own, and it didn't affect all clients connected to that server.
 
-> **Ponton:** He was just found dead in the training facility locker room. Shot in the head.
->
-> **Clouseau:** Was it fatal?
->
-> **Ponton:** Yes.
->
-> **Clouseau:** How fatal?
->
-> **Ponton:** *(confused)* Completely.
->
-> **Clouseau:** I want to talk to him now.
->
-> **Ponton:** He’s dead.
->
-> **Clouseau:** Ah!
+CDNs are usually built in a multi-layer setup. When a client requests content, the closest edge node serves it from its cache. If the content isn't there, the edge fetches it from an upper layer. The request can travel further up until it reaches a shield node, which finally fetches the content from the customer's origin. At CDN77, all these layers run heavily modified nginx. As we would eventually discover, nginx was an important part of this story.
 
-Non-gradable adjectives, such as “fatal”, are useful because they are
-unambiguous. When it comes to mortality, we are all operating under the same
-context; there is no scenario in our universe in which a human can survive or
-return to life from a fatal event. Therein lies the comedy of Clouseau’s
-clarification. However, sometimes clarification is required in the use of a
-non-gradable adjective.
+Here's what we could see internally about the complaint: The download speed would collapse for certain connections, stay low for hours, and then recover without anyone touching anything. In one instance, it dropped just before 3 a.m., stayed flat for five hours, and returned to normal around 8 a.m. Nothing told us why.
 
-In my [most recent post](https://danielmangum.com/posts/tragedy-oxide-rot/), I
-wrote about the complexity of secure manufacturing and device provisioning. A
-key component to building a secure system is establishing a root of trust (RoT).
-In order for a RoT to be trusted, there needs to be some mechanism that enforces
-*immutability* of the code and data that it is comprised of. It is fairly
-obvious that you cannot trust a component if that component can be arbitrarily
-modified. For this reason, you will frequently see the first stage of a RoT
-referred to as an **Immutable Root of Trust (IRoT)**.
+So we started with the usual suspects: Maybe it was an ISP, peering, or transit issue; some network problem outside our infrastructure. Maybe one of the kernel's TCP settings was misconfigured - the well-known** tcp_rmem**, **tcp_wmem**, or **tcp_mem**. Or perhaps something in the nginx configuration, like proxy buffering. We also considered disk I/O stalling the cache, CPU or memory saturation, something hidden in the kernel logs, or a particular kernel version.
 
-In order for any system to offer immutable qualities, the underlying substrate
-must expose features to configure the mutability of data. For example, many
-programming languages support immutable data types or bindings. In Rust, for
-example, all variables are [immutable by
-default](https://doc.rust-lang.org/book/ch03-01-variables-and-mutability.html).
-Depending on whether the language is compiled or interpreted, immutability
-properties may be enforced by the compiler or the runtime.
+All reasonable possibilities. And every one of them led to a dead end. Over time, the issue appeared in multiple regions, ruling out a specific ISP or network path. The sysctl settings and nginx configuration were identical to those on healthy neighboring servers. So were the nginx and kernel versions. CPU utilization, memory usage, and kernel logs showed no discrepancies either.
 
-When it comes to devices, the underlying substrate is the hardware. In order for
-the first instructions that run on the processor to be trusted, the hardware
-must expose some functionality that allows for making those instructions, and
-typically some of the data they access, immutable. However, because hardware
-architecture varies from one silicon vendor to another, and even from one part
-to another within a single vendor, immutability may be enforced through very
-different mechanisms. While one mechanism is not strictly better than another,
-understanding how each behaves is important when performing threat modeling.
+But we noticed something interesting: **The issue only appeared on HTTP cache misses**. So, when the bug was happening and actively throttling, we launched a **curl** command on that server to test the download speed. But it was working; only nginx downloaded it slowly. We also noticed that rebooting the server fixed the issue for quite some time. Until, of course, it happened again. At this point, we had a pretty strange combination of symptoms. The problem was:
 
-## The Mechanisms of Hardware-Enforced Immutability
-  [**
-Link to heading](https://danielmangum.com/posts/how-immutable-rot/#the-mechanisms-of-hardware-enforced-immutability)
+- Dynamic,
+- Self-healing,
+- Affected only nginx processes,
+- Appeared on cache-miss connections.
 
-The first, and perhaps most intuitive, mechanism is **mask ROM**. [Mask
-ROM](https://en.wikipedia.org/wiki/Read-only_memory#Solid-state_ROM) encodes
-data into the circuitry of silicon at time of fabrication. Just like the
-instruction set architecture of a CPU, or the registers of a peripheral, it is
-the same across every unit and cannot be modified. Because of this, mask ROM is
-most commonly used for initialization or bootloader code rather than public key
-material or other data that may differ across customers<sup>[1](https://danielmangum.com/posts/how-immutable-rot/#fn:1)</sup> or even individual
-units.
+Static config reviews weren't getting us anywhere. We needed to see what was actually happening.
 
-Though mask ROM is technically fixed, the ramifications of shipping code that
-contains a bug frequently causes silicon vendors to offer the ability to patch
-the ROM code at runtime. This is a good example of a threat vector that may be
-overlooked without a deep understanding of a part. In fact, in the [NXP
-LPC55S69](https://www.nxp.com/products/LPC55S6x) MCU that
-[Oxide](https://oxide.computer/), the company I wrote about in the
-aforementioned post, uses for its hardware RoT, there is a ROM patching
-capability that [Oxide engineers
-discovered](https://oxide.computer/blog/exploiting-undocumented-hardware-blocks-in-the-lpc55s69)
-could leave the part vulnerable to attack because it was exposed to the
-[TrustZone-M](https://www.arm.com/technologies/trustzone-for-cortex-m)
-[non-secure processing environment
-(NSPE)](https://danielmangum.com/posts/arm-cortex-m-security-state-gdb/).
+### Going further down the rabbit hole
 
-**One time programmable (OTP)** memory is a slightly more flexible option for
-hardware-enforced immutability. Rather than being fixed across every unit, OTP,
-which is typically implemented as [antifuses or
-eFuses](https://semiengineering.com/the-benefits-of-antifuse-otp/), can be
-written once, causing a physical change to the circuitry that cannot be
-reversed<sup>[2](https://danielmangum.com/posts/how-immutable-rot/#fn:2)</sup>. This makes it a natural candidate for storing something like a
-public signing key that may be used by an initial bootloader stored in mask ROM
-to verify that the next code to execute is signed by the silicon vendor’s
-customer. It could also be used by a silicon vendor to program values that
-differ from one unit to the next after fabrication (e.g. a unique identifier).
+Since only nginx seemed to be affected, we were suspicious of userspace. Maybe nginx was delaying its read syscalls. Maybe it wasn't reading enough bytes per call. We were even desperate enough to suspect that **epoll **itself was broken. We hooked into the entry and exit points of the **read **and **epoll **related syscalls, capturing function arguments, return codes, and syscall durations. If nginx was spending too much time waiting, or doing something strange while reading data, we should have been able to see it. But the experiments showed no anomalies whatsoever. Nginx wasn't delaying its read syscalls. It was issuing them as fast as possible. Was it reading too few bytes? No. It was reading everything available until it hit **EAGAIN**, exactly as expected.
 
-The term OTP is used fairly liberally in datasheets, and it may not always mean
-that you are literally blowing fuses. For example, at [Nordic
-Semiconductor](https://www.nordicsemi.com/)<sup>[3](https://danielmangum.com/posts/how-immutable-rot/#fn:3)</sup>, we use the term **emulated
-OTP** to describe the common [User Information Configuration Registers
-(UICR)](https://docs.nordicsemi.com/r/bundle/ps_nrf54lm20a/page/uicr.html) that
-are present in many of our products and allow the customer to configure [access
-port](https://danielmangum.com/posts/whats-on-that-access-port/) protection,
-erase protection, signing keys, immutable bootloader regions, and more. In this
-case, programming the registers does not physically change the hardware, but
-rather causes the memory controller to prevent subsequent writes to the region.
-This offers immutability with an arguably more friendly user experience; the
-customer can erase the memory, including the OTP regions, and write to it again,
-but only if they erase the *entire* device and only if erase protection has not
-been enabled. It also gives the customer more visibility into *exactly* what
-instructions are being executed at boot, as they are responsible for installing
-the immutable bootloader.
+So userspace probably wasn't the culprit.
 
-One downside to this solution, as opposed to true OTP or mask ROM, is that the
-customer must ensure that they configure the device correctly. For example, if
-access port and erase protection is not enabled, an attacker could erase all
-memory, then program malicious firmware onto a device in the possession of an
-end user. One could make a valid argument that a customer programming mistake
-bricking a device is a superior scenario to leaving a device vulnerable.
-However, mask ROM and OTP do not eliminate the possibility of a customer leaving
-a device unprotected. In other words, the memory technology is not the only
-attribute that must be considered when evaluating protection capabilities of the
-hardware.
+Time to look into the kernel.
 
-The same mechanism that enables emulated OTP functionality can also be used for
-general **configurable immutability**<sup>[4](https://danielmangum.com/posts/how-immutable-rot/#fn:4)</sup>. While the memory addresses of the
-UICRs themselves are always enforced as an immutable region by the hardware, the
-addresses programmed by the customer into that region, such as the value stored
-in the [`BOOTCONF`
-UICR](https://docs.nordicsemi.com/r/bundle/ps_nrf54lm20a/page/uicr.html-register.bootconf)
-on the [nRF54LM20](https://www.nordicsemi.com/Products/nRF54LM20B), may cause
-the hardware to enforce immutability of a region before the device comes out of
-reset (i.e. before the first instruction is executed). In the case of the
-nRF54LM20, the *emulated OTP* of the `BOOTCONF` UICR and the *configurable
-immutability* of the address region programmed into the `BOOTCONF` UICR combine
-to provide an immutable RoT. The former restricts changing the configured
-location of the immutable bootloader, while the latter restricts changing the
-immutable bootloader code itself<sup>[5](https://danielmangum.com/posts/how-immutable-rot/#fn:5)</sup>.
+What if... the bug was in the kernel?
 
-The final hardware mechanism that can be used to enforce immutability is
-**runtime immutability**<sup>[6](https://danielmangum.com/posts/how-immutable-rot/#fn:6)</sup>. Once again powered by features of memory
-controller hardware, runtime immutability enables software to configure
-immutable regions at, well, runtime. This sounds a lot like configurable
-immutability, with the primary difference being that any immutability configured
-at runtime is cleared on device reset. A common use case for this functionality
-is protection of a second stage bootloader. Looking at the nRF54LM20 again, the
-[RRAMC](https://docs.nordicsemi.com/r/bundle/ps_nrf54lm20a/page/rramc.html)
-(resistive random access memory controller) includes `REGION[n].ADDRESS` and
-`REGION[n].CONFIG`
-[registers](https://docs.nordicsemi.com/r/bundle/ps_nrf54lm20a/page/rramc.html-rram_region_protection).
-If using the standard [nRF Secure Immutable Bootloader (NSIB or
-`b0`)](https://academy.nordicsemi.com/courses/nrf54l-series-express-course/lessons/lesson-4-security-features/topic/secure-boot-and-secure-attestation/),
-[MCUboot](https://docs.mcuboot.com/), and
-[TrustedFirmware-M](https://www.trustedfirmware.org/projects/tf-m/) setup, NSIB,
-which is immutable due to prior provisioning of the `BOOTCONF` register, will
-validate the MCUboot image, then can configure additional read and execute
-protection to its own region, before finally applying write protection to the
-MCUboot region. The protections in both of these cases are necessary to be
-applied at runtime. The CPU must be able to read and execute the NSIB code on
-reset, and only the active MCUboot slot should be locked for writing. The
-[latter](https://github.com/nrfconnect/sdk-nrf/blob/c94d45d77c68cdaee17091b4fc31aedad0b89235/subsys/bootloader/bl_boot/bl_boot.c#L79-L114)
-is shown below.
+We hooked a kprobe into **tcp_rcv_established** using **bpftrace **and started printing fields from **struct tcp_sock** that could plausibly explain a throughput collapse. Fields like **rcv_ssthresh**, the advertised maximum segment size, the send congestion window, **app_limited**, the receive window, etc. (Note: The receive window was our main suspect.)
 
-```c
-static int disable_next_w(const uint32_t address)
-{
-	uint32_t region_size_kb = 0;
+```
+struct tcp_sock {
+...
+    u32    window_clamp;   /* Maximal window to advertise */
+    u32    rcv_ssthresh;    /* Current window clamp */
+...
+    u16    advmss;          /* Advertised MSS */
+    u32    snd_cwnd;        /* Sending congestion window */
+...
+    u32    app_limited;     /* limited until "delivered" reaches this val */
+...
+    u32    rcv_wnd;         /* Current receiver window */
+...
+};
+```
 
-	if (address == S0_IMAGE_ADDRESS) {
-		region_size_kb = S0_IMAGE_SIZE / NRF_RRAM_REGION_SIZE_UNIT;
-	} else if (address == S1_IMAGE_ADDRESS) {
-		region_size_kb = S1_IMAGE_SIZE / NRF_RRAM_REGION_SIZE_UNIT;
-	} else {
-		return -EINVAL;
-	}
+And finally, we started seeing a pattern. The value of **rcv_ssthresh** was tiny. **Exactly four times the advertised maximum segment size**. And that value is only ever written by **tcp_adjust_rcv_ssthresh()**. In our case, the only viable path leading to that function was through **tcp_grow_window()**, but only when **tcp_under_memory_pressure()** returned true.
 
-	nrf_rramc_region_config_t config = {
-		.address = address,
-		.permissions =  NRF_RRAMC_REGION_PERM_READ_MASK |
-				NRF_RRAMC_REGION_PERM_EXECUTE_MASK,
-		.writeonce = false,
-		/* There are no issues with locking the region here,
-		 * as the next stage can still impose more strict
-		 * protection by writing 0 to R/X disable bits.
-		 */
-		.lock = true,
-		.size_kb = region_size_kb,
-	};
+```
+/* Check #1 */
+if (!tcp_under_memory_pressure(sk)) {
+    unsigned int truesize = truesize_adjust(adjust, skb);
+    int incr;
 
-	nrf_rramc_region_config_set(NRF_RRAMC, RRAMC_REGION_FOR_NEXT_W, &config);
-	nrf_rramc_region_config_get(NRF_RRAMC, RRAMC_REGION_FOR_NEXT_W, &config);
-	if (config.permissions & (NRF_RRAMC_REGION_PERM_WRITE_MASK)) {
-		return -ENOSPC;
-	}
-	if (config.size_kb != region_size_kb) {
-		return -ENOSPC;
-	}
+    /* Check #2. Increase window, if skb with such overhead
+     * will fit to rcvbuf in future.
+     */
+    if (tcp_win_from_space(sk, truesize) <= skb->len)
+        incr = 2 * tp->advmss;
+    else
+        incr = __tcp_grow_window(sk, skb, truesize);
 
-	return 0;
+    if (incr) {
+        incr = max_t(int, incr, 2 * skb->len);
+        tp->rcv_ssthresh += min(room, incr);
+        inet_csk(sk)->icsk_ack.quick |= 1;
+    }
+} else {
+    /* Under pressure:
+     * Adjust rcv_ssthresh according to reserved mem
+     */
+    tcp_adjust_rcv_ssthresh(sk);
 }
 ```
 
-## Navigating the Complexity
-  [**
-Link to heading](https://danielmangum.com/posts/how-immutable-rot/#navigating-the-complexity)
+But that was suspicious. Earlier in our debugging, we'd checked the SNMP counters and they reported zero memory pressure, none whatsoever. And yet, **tcp_under_memory_pressure()** was returning true. Something didn't add up.
 
-While there are good reasons why each of these mechanisms are leveraged, the
-complexity they introduce can sometimes get in the way of accomplishing the
-ultimate goal: building a secure system. Reiterating the call to action from my
-[last post](https://danielmangum.com/posts/tragedy-oxide-rot/), it is not enough
-for those of us working in the semiconductor industry to make it possible for
-customers to build secure systems. We must make building securely easier than
-not. On our way there, join me in sharing more publicly about how these
-mechanisms work, and how your organization is going about building secure
-systems.
+```
+$ nstat -z | grep Pressure
+TcpExtTCPMemoryPressures        0                  0.0
+TcpExtTCPMemoryPressuresChrono  0                  0.0
+```
 
-1. “Customer”, used extensively throughout this post, refers to the customer of a silicon vendor. The customer of the silicon vendor’s customer (i.e. the purchaser of the final good) is referred to as the “end user”. [↩︎](https://danielmangum.com/posts/how-immutable-rot/#fnref:1)
-2. With enough time and money, [almost anything can be compromised](https://www.ioactive.com/raspberry-pi-2350-hacking-challenge/) when it comes to hardware security. [↩︎](https://danielmangum.com/posts/how-immutable-rot/#fnref:2)
-3. Disclaimer: I [work here](https://danielmangum.com/posts/farewell-golioth-hello-nordic/)! [↩︎](https://danielmangum.com/posts/how-immutable-rot/#fnref:3)
-4. This is my own moniker, rather than an industry standard term. Most silicon vendors do not make strong distinctions between these types of hardware mechanisms. [↩︎](https://danielmangum.com/posts/how-immutable-rot/#fnref:4)
-5. While certainly not the only thing to look for, determining whether you can mutate code or data, or mutate the pointer to the code or data, constitutes a large portion of RoT threat modeling. [↩︎](https://danielmangum.com/posts/how-immutable-rot/#fnref:5)
-6. This is again my own term for the functionality. [↩︎](https://danielmangum.com/posts/how-immutable-rot/#fnref:6)
+## Finding the hidden rabbit
+
+It turns out that the TCP variant of the memory pressure check is implemented differently from others. **Besides checking global TCP memory pressure, it also checks whether the socket's cgroup is under memory pressure**. This additional check happens when the cgroup memory controller is loaded, which it is by default on most distributions.
+
+```
+/* optimized version of sk_under_memory_pressure() for TCP sockets */
+static inline bool tcp_under_memory_pressure(const struct sock *sk)
+{
+    if (mem_cgroup_sockets_enabled && sk->sk_memcg &&
+        mem_cgroup_under_socket_pressure(sk->sk_memcg))
+        return true;
+
+    return READ_ONCE(tcp_memory_pressure);
+}
+```
+
+And then it clicked. It was the cgroup memory controller all along. We launch nginx as a systemd service, and systemd places each service into its own cgroup and sets default controllers, like the already mentioned memory controller. The memory controller helps you set limits for the maximum memory consumption of a service, which we are actually not using. It's the well-known **memory.high, memory.max**, etc. But the memory controller has an undocumented feature, which activates when the controller is only loaded.
+
+The next diagram summarises what was happening. There's a flag which is set per cgroup, not per socket. So one reclaim shortfall throttles every connection nginx owns. When there's memory pressure inside a cgroup, reclaim falls short, and it sets a pressure flag on the **memcg**, which is a cgroup-wide option that shrinks every socket buffer, basically collapsing all the throughput. Once the pressure clears, it gets back to the normal state.
+
+The pressure is raised through the **vmpressure()** function, which returns immediately for the root cgroup. So it only does anything for non-root cgroups. If the level rises above low, it writes **jiffies + HZ** into the memcg socket pressure, and every socket in that cgroup is throttled for at least one second.
+
+```
+void vmpressure(gfp_t gfp, struct mem_cgroup *memcg, bool tree,
+        unsigned long scanned, unsigned long reclaimed)
+{
+    ...
+    if (!memcg || mem_cgroup_is_root(memcg))
+        return;
+
+    ...
+
+    if (level > VMPRESSURE_LOW) {
+        ...
+        WRITE_ONCE(memcg->socket_pressure, jiffies + HZ);
+    }
+    ...
+}
+```
+
+You might be asking, what actually raised that pressure?
+
+Memory reclaim reports how many pages it scanned and how many it managed to free per cgroup. Once roughly two megabytes' worth of pages have been scanned, the kernel turns that into a ratio. If it freed less than about 40% of what it walked, that counts as memory pressure, and every socket in the cgroup gets throttled for that one second. **What's NOT in the formula is how much free memory the machine has**. It's purely a measure of reclaim efficiency over a tiny two-megabyte window. So a cache-heavy server where reclaim keeps walking pages fails constantly, even though it has hundreds of gigabytes of free RAM. The two-megabyte window was a hardcoded constant in the kernel version we were debugging, with a TODO: in the kernel asking it to scale with the machine size.
+
+```
+/*
+* TODO: Make the window size depend on machine size, as we do for vmstat
+* thresholds. Currently we set it to 512 pages (2MB for 4KB pages).
+*/
+static const unsigned long vmpressure_win = SWAP_CLUSTER_MAX * 16;
+```
+
+## Patching the rabbit hole
+
+So, our temporary fix. Remember that **vmpressure()** returns immediately for the root cgroup? We moved the nginx processes into the root cgroup. No more socket pressure from a reclaim shortfall on a few pages. Also no out-of-memory kills. So even the throttling wasn't justified.
+
+```
+void vmpressure(gfp_t gfp, struct mem_cgroup *memcg, bool tree,
+        unsigned long scanned, unsigned long reclaimed)
+{
+    ...
+    if (!memcg || mem_cgroup_is_root(memcg))
+        return;
+
+    ...
+
+    if (level > VMPRESSURE_LOW) {
+        ...
+        WRITE_ONCE(memcg->socket_pressure, jiffies + HZ);
+    }
+    ...
+}
+```
+
+We reported this upstream, because at the time there was no way to even observe this pressure, no counter for it anywhere. With help from the Linux memory subsystem maintainers, we contributed a patch. **Since Linux 6.19, there's a new counter in the memory.events file for sockets throttled by this mechanism.**
+
+```
+$ cat /sys/fs/cgroup/**/memory.events
+...
+sock_throttled 0
+```
+
+**P.S. The added counter is nice, but we'll share a proper fix. Stay tuned.**

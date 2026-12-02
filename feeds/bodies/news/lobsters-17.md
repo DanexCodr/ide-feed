@@ -1,91 +1,33 @@
-Anatoly Yakovenko put $420.69 on the fourth bounty for Percolator, a Solana perpetual futures exchange written in Lean. Its documentation limits the proofs to the properties it explicitly modeled.
+On September 11, 2001, a user named microsol posted "Terrible plane crash in New York" to WebHostingTalk, linking to CNN. The thread accumulated 506 replies, some of which veered into a debate about whether Sri Lanka's Buddhist response to the Taliban's destruction of the Bamiyan statues offered a model for civilized restraint. This was a hosting forum. It was also, like it or not, a community.
 
-In round one, Yakovenko reported that the 70 USDC prize had left the vault. Clawd later claimed credit for the drain. The project also records a second-round bounty paid after an insurance pool was drained.
+The decade began with four crawled threads in 2000 and a median plan price of $19.95 per month. By 2002, the crawl captured 119 threads, and someone using the handle sailor was offering an AMD XP 1700 dedicated server with 300GB of multi-homed bandwidth for $99 per month — an offer that drew 508 replies and at least one complaint about unanswered email. The median price that year was $29.00, the highest of the decade. They remember the scams.
 
-Yakovenko later said all 16 earlier Rust versions had been drained or had a loss-of-funds bug within 24 hours. Sprunky traced public findings to versions 12 and 16 and could not verify the 24-hour window.
+"TimPD, earhost.com, paradise-designs.net All a SCAM!!" appeared in 2002, posted by Vortech, who alleged that a designer named Tim had promised refunds through a cascade of excuses — merchant account problems, checks in the mail, wire transfers pending — before going silent entirely. Seven hundred and fifty replies later, a user called clockwork observed that he would not do business with Tim, nor with most of the people posting in the thread. This was, perhaps, the forum's first great lesson in counterparty risk: the person you were yelling at might also be the person hosting your mail.
 
-[Bounty history](https://github.com/aeyakovenko/percolator-cli/blob/7e71c80baa30f3ce62b50ac042b6b5ae4f73cfe6/README.md#L240-L251) · [Scope of the Lean proofs](https://github.com/aeyakovenko/percolator-lean/blob/b8cca72f90d1d11b3ea1ec6fc64857aa425f16a1/README.md#L3-L5)
+The companies that dominated mention counts tell their own story. Google appeared 1,306 times, GoDaddy 1,018, eNom 972, BurstNET 856, ThePlanet 827. cPanel accumulated 3,443 technology mentions against PHP's 2,782 and MySQL's 998. DDoS appeared 853 times, which was a lot or not enough, depending on whether your server was among those turned off. In 2002, FDC was disconnected by Cogent, and a user called Aussie Bob offered his sympathies: "You're dead in the water while your host is dead in the water." ThePlanet went down in 2005, generating 750 replies, and again in 2008, when someone named tinkertim wondered what single machine was worth over half a million dollars monthly to lease. ThePlanet garnered 827 mentions, second only to BurstNET. AngelNetworkz, operated by Donna Mercer out of Toronto, collapsed in 2004, producing 659 replies and a separate thread about filing complaints with the Toronto Police Fraud Unit. RegisterFly's implosion in 2006 drew 727 replies and a mention of ICANN warnings, because even domain registrars could fail.
 
-Lean 4.36.0’s standalone checker accepted two compiled modules that together appeared to prove `False` without axioms. It skipped a declaration in the first module, then trusted that declaration while checking the second. Lean’s independent export-based checks rejected the proof. The maintainers removed the compiled-module checking mode.
+The forum's own infrastructure was not immune. In 2009, in a thread titled "Recent WHT down time," SoftWareRevue reported that a sophisticated attacker had gained access to WHT's offsite backup servers, deleted all backups, then dropped database tables. The user table — usernames, email addresses, hashed passwords — was posted to file-sharing sites. "I guess the option to hide my e-mail address on my profile no longer matters," wrote DevMonkey, who had found the table downloadable via Google in under a minute.
 
-[Original report](https://github.com/leanprover/lean4/issues/16688) · [Removal of the checking mode](https://github.com/leanprover/lean4/pull/16690)
+Meanwhile, in 2009, a host called StableHost advertised unlimited bandwidth and disk for $1.75 per month, with a 50% off coupon for WHT visitors, and SSD drives in all shared machines. A customer asked whether that meant $1.98 per month after the code. The median plan price that year was $19.45. The decade had begun at $19.95. Everything had changed and nothing had.
 
-Asked to explain formal verification, Lauren Tan starts with the argument and return types of a TypeScript function. Then she asks two questions about a proof built from a separate model. Does the model still describe the code that runs? Does the specification say what the developer intended?
+The decade opens with a argument about benchmarks. In January 2010, a user named FHDave posts "Official WHT Server Benchmark (with UnixBench 5.1.2)" because the old thread, 136 pages of results generated with UnixBench 4.x, is filled with what he calls "non-sense." The 4.x version was not SMP-aware, and on the multi-core servers that had become standard by 2010, it produced numbers that meant nothing. FHDave posts his own Dell PowerEdge R510 with dual E5520 Xeons as the first official entry. Six hundred and thirty-seven replies follow. This is how the decade begins: not with a product launch, but with a community trying to agree on how to measure a machine.
 
-seL4 17.0.0 fixed kernel crashes in verified configurations. The maintainers explain where the proofs end.
+By 2010, the median shared hosting plan sampled on WebHostingTalk costs $10.00 per month. cPanel, mentioned 2,866 times across the decade, is the control panel of record. PHP, at 2,166 mentions, is the language. WHMCS, at 3,254 mentions the most discussed company of any kind, is the billing system that binds the two together — and it is also, repeatedly, the point of failure. In 2012, whmcs.com itself is hacked and redirected; 750 replies pile up as operators discover that clicking Help > License Information will lock them out of their own installs. In 2013 alone, three separate WHMCS exploit threads appear: "New WHMCS Exploit" in February with 400 replies, "WHMCS Exploit October 24 (V5.2.10)" with 396, and "Another WHMCS exploit" with 357. One user, spencerocks, opens two of them. The software that every small host depended on to invoice clients had become an attack surface that kept opening.
 
-[Release notes](https://docs.sel4.systems/releases/sel4/17.0.0)
+BurstNET, the Scranton-based provider mentioned 1,027 times this decade, traces a longer arc. The "burstnet offline" thread from 2010 draws 465 replies when someone notices their VPS fleet has gone dark. By 2013, the "Burst.net migration outage situation" thread finds a user named wdwms on hold for two hours before being disconnected. Then in March 2014, BurstNET emails colocation customers that their racks will be physically moved 600 miles to a Tier 3 facility in North Carolina, with ten days' notice, over a single Sunday night. The "BurstNet [now DigiPlus] Relocation" thread reaches 2,169 replies — the longest of the decade. Four months later, "Burstnet Closing Down as of July 25th" appears. Services terminate no later than July 25, 2014. Colocation clients, oddly, are told to disregard the message.
 
-Nanoda is a separately written checker for Lean proofs. In October, a researcher reported two cases where it accepted a proof of `False`. In one, it trusted a malformed declaration about quotient types. In the other, an internal type name collided with a later declaration. Nanoda’s maintainer merged fixes for both on October 27.
+The hardware layer was not quiet either. In late 2011, flooding in Thailand disrupted hard drive manufacturing so severely that a user named cwl@apaqdigital posted an urgent vendor alert: Western Digital had cancelled all weekly and quarterly pricing programs, Seagate supply was "very tight," and the shortage was expected to last through Q4. Six hundred and thirty-nine replies follow, many asking whether providers are running RAID. By mid-decade, SSD appears 494 times in the corpus, and the conversation about spinning rust fades.
 
-Robert Chen asks what happens on paths the harness never reaches. Anthropic describes which entry points and failure conditions its proofs cover.
+Consolidation arrives. In 2016, WiredTree — mentioned 510 times across the decade, a Chicago managed VPS provider — is acquired by LiquidWeb. A user named ukbdl, a customer of years, posts asking whether the acquisition is good news, bad news, or nothing to worry about. Seven hundred and fifty replies suggest the community is unsure. The median plan price in 2016 is $20.00 per month.
 
-[Research paper and limitations](https://www.anthropic.com/research/formal-verification)
+The decade closes with cPanel itself, the platform mentioned more than any technology except PHP, raising prices after a VC buyout. "Massive cPanel price rises [merged]" appears in 2019 with 750 replies. Mike from MDDHosting writes that a modest increase would have drawn a groan; instead, providers are evaluating migration off cPanel entirely. The median plan price in 2019 is $26.50. Thread counts have fallen from 98 in 2010 to 7. The forum is quieter. The infrastructure it documented has grown more expensive, more consolidated, and less willing to be measured by the people who built it.
 
-The Raft model treats each node’s operations as atomic. HashiCorp’s Go implementation handles some heartbeats concurrently. Antithesis observed replicas committing different data at the same log position. It also found two bugs that could stop the cluster from making progress.
+In December 2020, a user called main posted a link to the CentOS blog and the thread filled with 257 replies before anyone could agree on what, exactly, had just died. CentOS was pivoting to Stream. The stable release that half the budget hosting industry had built its stack on was being walked behind the shed, and respondents were still arguing about whether "CloudOS" was a real product name when the practical answer arrived: it didn't matter, because everyone would need to move regardless.
 
-[Antithesis’s study](https://antithesis.com/blog/2026/finding-bugs-in-raft-implementations/) · [Raft’s TLA+ specification](https://github.com/ongardie/raft.tla)
+That thread set the tone for the decade. The 2020s in web hosting were less about innovation than about the slow erosion of cheap infrastructure everyone had taken for granted. cPanel, mentioned 1,028 times across the decade's crawled threads, raised its prices in 2020, again in 2021, again heading into 2022, again in 2024, and again for 2026 — each increase producing its own merged thread on WebHostingTalk. The 2021 thread "Important pricing changes to your WHMCS license [Merged]" pulled 680 replies, one of which included a threat to sue "whoever is behind this conspiracy." WHMCS, the billing system mentioned more than any other company at 477 times, followed cPanel's playbook with its own 2024 increase. The median plan price swung from $8.50 in 2020 to $29.99 in 2021, settled to $13.50 in 2022, jumped to $39.95 in 2023, then eased to $19.95 in 2024 and $15.50 in 2025. The volatility said more than any single number.
 
-Certora describes a smart contract whose specification excluded some inputs the contract could actually receive. A researcher found a bug in that range and earned a bounty. When Certora removed the assumption, its prover found the bug too. The retrospective leaves the project and payout amount unnamed.
+People looked for exits. The 2022 thread "Enhance Web Hosting Control Panel - Beta!" gathered 325 replies from hosts testing a Docker-based alternative that charged $171.50 per month for 1,000 accounts, against cPanel's $308.00 for the same workload plus CloudLinux licenses at $18 each. DirectAdmin, mentioned 306 times, became the default fallback, but even its partisans conceded it wasn't cPanel. The 2024 "Webuzo Control Panel" thread found a host who had tested the panel on four shared servers and admired the new file manager but still needed to ask whether anyone ran it at scale. Nobody had a confident answer. When LiteSpeed released its own cgroups implementation in 2024 as an alternative to CloudLinux's LVE Manager, the thread drew 101 replies, mostly from people hoping it would eventually be free.
 
-Lean’s logical definition returned an empty string for an out-of-range slice. Its compiled code returned the entire string. Trail of Bits used that contradiction to produce an invalid proof of a true theorem. The proof depended on `native_decide`, which adds an axiom trusting the compiler’s answer.
+The outages kept pace. Webnx went dark in 2021, 558 replies. Managed.com took down VPSes for 18 hours in 2020. A power failure at Prime Dallas DC in 2024 left failed PDUs and burned devices, one user driving to the facility because on-site staff couldn't be relied upon. Quadranet's downtown LA network went partial in 2025 and the thread ran to 750 replies — the longest of the decade. ConfigServer, maker of CSF, the de-facto cPanel firewall for 25 years, announced it would close on August 31, 2025. A fork appeared in the replies.
 
-[Trail of Bits’ disclosure](https://blog.trailofbits.com/2026/09/09/a-proof-of-fermats-last-theorem-that-fits-the-margin/) · [The string fix](https://github.com/leanprover/lean4/pull/14717)
-
-[Leonardo de Moura’s postmortem](https://leodemoura.github.io/blog/2026-8-24-postmortem-for-the-kernel-soundness-bug-hunt/)
-
-Lean’s kernel accepted an invalid proof of `False` after earlier type comparisons had filled its cache. A separate error in how it recognized propositions fooled both Lean and the independently written nanoda checker. The investigation also traced false proofs to two runtime faults, including an arithmetic error in the Linux distribution. Lean 4.33.1 included fixes for all the reported soundness issues.
-
-[Lean 4.33.1 release notes](https://lean-lang.org/doc/reference/latest/releases/v4.33.1/)
-
-Lean accepted an invalid disproof of the Collatz conjecture. Kiran Gopinathan reduced it to a proof of `False`. An older version of nanoda, an independently written checker, accepted it for a different reason. Both teams fixed their checkers.
-
-[Leonardo de Moura’s postmortem](https://leodemoura.github.io/blog/2026-8-1-postmortem-for-kernel-soundness-bug-14576/)
-
-While verifying corecrypto, Apple found an error in a proof it relied on. The team repaired it for the parameter values Apple uses. Its verification work also caught a missing step in an early ML-DSA implementation before it shipped.
-
-While reviewing a hardware design before release, its author found a bug in the auxiliary register. A copied assertion still pointed to the read register and compared it with the expected value for that same register. The assertion passed while the auxiliary register went unchecked.
-
-[The author explains the copied assertion](https://x.com/zipcpu/status/2055049187624980690)
-
-## [Incorrect output in libcrux](https://formalverification.fail/#libcrux-shake)
-
-Frank Denis shared a finding about incremental SHAKE. RustSec separately documents incorrect output in libcrux’s portable SHAKE API.
-
-[RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0074.html)
-
-The HACL* team found errors twice in the mathematical specifications it used to check its cryptographic code. The BLAKE2 specification mishandled a keyed hash of an empty message. The team changed the code and the proofs.
-
-On November 3, 2025, Balancer’s V2 Composable Stable Pools lost funds. Certora had verified properties about the pools’ total balances. Those proofs left open how much a trader could gain from rounding across a series of swaps.
-
-The Line-Point Zero-Knowledge protocol had machine-checked proofs. Researchers revisiting its EasyCrypt model found that a verifier could accept a false statement. They also found that the model’s definition of zero knowledge allowed a verifier to recover the secret witness.
-
-QBFT had a machine-checked safety proof. Researchers found three errors in its specification, including a restriction on which messages a faulty validator could forward. After relaxing that restriction, they proved a counterexample to safety in the model. The original authors confirmed it.
-
-A published proof of SSH channel integrity assumed that both packet counters started at zero when encryption began. In affected SSH modes, the counters carried over from the handshake. Researchers showed that initial encrypted messages could disappear without either peer noticing. OpenSSH added strict key exchange in response.
-
-Certora and Silo wrote 29 rules for the interest-rate model. The proof assumed utilization could never exceed 100%. Researcher kankodu found that the live contract could exceed that limit and calculate an inflated interest rate. Silo paid the bounty and reported that no users lost funds.
-
-[Silo’s disclosure](https://medium.com/silo-protocol/vulnerability-disclosure-2023-06-06-c1dfd4c4dbb8) · [Certora’s postmortem](https://medium.com/certora/silo-finance-post-mortem-3b690fffeb08) · [Original verification report](https://www.certora.com/reports/silo-report)
-
-Notional wrote a rule specifically to catch double-counted collateral. A mistake in the rule made it true for every possible state, including the one where the contract counted collateral twice. A researcher reported the bug. Notional announced a 100,000 NOTE bonus on top of the $1 million bounty. Certora reran the corrected rule against the old code and caught the error.
-
-[Notional’s payout report](https://blog.notional.finance/critical-bug-payout-report/) · [Certora’s postmortem](https://www.certora.com/blog/post-mortem-analysis-of-the-notional-finance-vulnerability)
-
-An AWS C Common proof checked whether addition would overflow when it was meant to check multiplication. The proof allowed just two input values, for which the incorrect assertion passed. Researchers removed the restriction and found a counterexample. AWS corrected the assertion.
-
-Yxv6 accepted a rename that should have failed. After a crash, an already-saved directory, its subdirectory and a file were gone. The researchers also found a file that recovered with the wrong length. The developers confirmed both bugs and traced them to the unverified FUSE wrapper.
-
-Maker’s Multi-Collateral Dai bounty program found three high-severity bugs and one critical bug. Two involved contracts interacting, including emergency shutdown and collateral auctions. Maker listed the shutdown and auction modules among the contracts it had formally verified and said it would update past proofs using the findings. The $90,000 was the total across all four reports.
-
-Nir Drucker and Shay Gueron found a gap in the security proofs for TLS 1.3 with an external pre-shared key. When one endpoint used that key as both a client and a server, it could complete a handshake with itself while believing it had authenticated its peer. They demonstrated the behavior in OpenSSL.
-
-OCB2 was a standardized encryption scheme with a published mathematical security proof. Cryptographers found a mistake in the proof and showed that a forged message could pass authentication. ISO subsequently removed OCB2 from its authenticated-encryption standard.
-
-CrashMonkey found that a file could come back empty after a data sync. FSCQ’s maintainer explained that the proved specification allowed the old file length. In separate tests, the Hydra team saw a synced directory entry disappear when two kinds of writes were mixed. The maintainer disabled one write path because the proof did not cover their interaction.
-
-[The Hydra study, figures 20 and 21](https://seulbae-security.github.io/pubs/hydra-tos20.pdf) · [The maintainer’s fix](https://github.com/mit-pdos/fscq/commit/97b50eceedf15a2c82ce1a5cf83c231eb3184760)
-
-The WPA2 handshake proofs established who shared a key and that the key stayed secret. They left out what happened when a device installed the same key twice. Mathy Vanhoef and Frank Piessens showed that this could expose traffic even while the negotiated key remained secret.
-
-Chapar assumed reliable message delivery. In tests, duplicate packets let a client see a reply without seeing the request that caused it. Researchers found 16 bugs across three research prototypes, Chapar, IronFleet, and Verdi.
+RamNode sold to InMotion Hosting in 2021, and a user named whmcsguru pointed out that "service isn't unchanged" no matter what the press release said. MightWeb shut down in 2022 with no timeline. HostMantis, sold to Dynamic Hosting, pointed one new customer's account at another customer's files. Downtown Host stopped answering tickets sometime in 2020, the admin mailbox full and bouncing. The pattern was consistent enough to be unremarkable, which was itself the remarkable thing.
