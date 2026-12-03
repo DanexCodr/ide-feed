@@ -1,33 +1,263 @@
-On September 11, 2001, a user named microsol posted "Terrible plane crash in New York" to WebHostingTalk, linking to CNN. The thread accumulated 506 replies, some of which veered into a debate about whether Sri Lanka's Buddhist response to the Taliban's destruction of the Bamiyan statues offered a model for civilized restraint. This was a hosting forum. It was also, like it or not, a community.
+I am pleased to announce the release of Hare 0.26.3 today. 🎉 This release
+includes numerous bug fixes and a handful of new features for the language and
+standard library. Let’s go over the highlights together.
 
-The decade began with four crawled threads in 2000 and a median plan price of $19.95 per month. By 2002, the crawl captured 119 threads, and someone using the handle sailor was offering an AMD XP 1700 dedicated server with 300GB of multi-homed bandwidth for $99 per month — an offer that drew 508 replies and at least one complaint about unanswered email. The median price that year was $29.00, the highest of the decade. They remember the scams.
+**Hare 0.26.3**
 
-"TimPD, earhost.com, paradise-designs.net All a SCAM!!" appeared in 2002, posted by Vortech, who alleged that a designer named Tim had promised refunds through a cascade of excuses — merchant account problems, checks in the mail, wire transfers pending — before going silent entirely. Seven hundred and fifty replies later, a user called clockwork observed that he would not do business with Tim, nor with most of the people posting in the thread. This was, perhaps, the forum's first great lesson in counterparty risk: the person you were yelling at might also be the person hosting your mail.
+*Note: we force-pushed a new version of the standard library tag after
+discovering a serious last-minute bug.*
 
-The companies that dominated mention counts tell their own story. Google appeared 1,306 times, GoDaddy 1,018, eNom 972, BurstNET 856, ThePlanet 827. cPanel accumulated 3,443 technology mentions against PHP's 2,782 and MySQL's 998. DDoS appeared 853 times, which was a lot or not enough, depending on whether your server was among those turned off. In 2002, FDC was disconnected by Cogent, and a user called Aussie Bob offered his sympathies: "You're dead in the water while your host is dead in the water." ThePlanet went down in 2005, generating 750 replies, and again in 2008, when someone named tinkertim wondered what single machine was worth over half a million dollars monthly to lease. ThePlanet garnered 827 mentions, second only to BurstNET. AngelNetworkz, operated by Donna Mercer out of Toronto, collapsed in 2004, producing 659 replies and a separate thread about filing complaints with the Toronto Police Fraud Unit. RegisterFly's implosion in 2006 drew 727 replies and a mention of ICANN warnings, because even domain registrars could fail.
+*Update: we had to do this twice. We are suitably embarassed.*
 
-The forum's own infrastructure was not immune. In 2009, in a thread titled "Recent WHT down time," SoftWareRevue reported that a sophisticated attacker had gained access to WHT's offsite backup servers, deleted all backups, then dropped database tables. The user table — usernames, email addresses, hashed passwords — was posted to file-sharing sites. "I guess the option to hide my e-mail address on my profile no longer matters," wrote DevMonkey, who had found the table downloadable via Google in under a minute.
+This release does *not* include a companion hare-update release.
 
-Meanwhile, in 2009, a host called StableHost advertised unlimited bandwidth and disk for $1.75 per month, with a 50% off coupon for WHT visitors, and SSD drives in all shared machines. A customer asked whether that meant $1.98 per month after the code. The median plan price that year was $19.45. The decade had begun at $19.95. Everything had changed and nothing had.
+*Hare 0.26.3 is compatible with version 1.3 of [qbe](https://c9x.me/compile/).*
 
-The decade opens with a argument about benchmarks. In January 2010, a user named FHDave posts "Official WHT Server Benchmark (with UnixBench 5.1.2)" because the old thread, 136 pages of results generated with UnixBench 4.x, is filled with what he calls "non-sense." The 4.x version was not SMP-aware, and on the multi-core servers that had become standard by 2010, it produced numbers that meant nothing. FHDave posts his own Dell PowerEdge R510 with dual E5520 Xeons as the first official entry. Six hundred and thirty-seven replies follow. This is how the decade begins: not with a product launch, but with a community trying to agree on how to measure a machine.
+*New here? Hare is a systems programming language designed to be simple and
+robust, using a static type system, manual memory management, and a minimal
+runtime. You can learn about it [here](https://harelang.org/).*
 
-By 2010, the median shared hosting plan sampled on WebHostingTalk costs $10.00 per month. cPanel, mentioned 2,866 times across the decade, is the control panel of record. PHP, at 2,166 mentions, is the language. WHMCS, at 3,254 mentions the most discussed company of any kind, is the billing system that binds the two together — and it is also, repeatedly, the point of failure. In 2012, whmcs.com itself is hacked and redirected; 750 replies pile up as operators discover that clicking Help > License Information will lock them out of their own installs. In 2013 alone, three separate WHMCS exploit threads appear: "New WHMCS Exploit" in February with 400 replies, "WHMCS Exploit October 24 (V5.2.10)" with 396, and "Another WHMCS exploit" with 357. One user, spencerocks, opens two of them. The software that every small host depended on to invoice clients had become an attack surface that kept opening.
+## Regarding the next release
 
-BurstNET, the Scranton-based provider mentioned 1,027 times this decade, traces a longer arc. The "burstnet offline" thread from 2010 draws 465 replies when someone notices their VPS fleet has gone dark. By 2013, the "Burst.net migration outage situation" thread finds a user named wdwms on hold for two hours before being disconnected. Then in March 2014, BurstNET emails colocation customers that their racks will be physically moved 600 miles to a Tier 3 facility in North Carolina, with ten days' notice, over a single Sunday night. The "BurstNet [now DigiPlus] Relocation" thread reaches 2,169 replies — the longest of the decade. Four months later, "Burstnet Closing Down as of July 25th" appears. Services terminate no later than July 25, 2014. Colocation clients, oddly, are told to disregard the message.
+The next Hare release will include the “mutability overhaul”, which is expected
+to break virtually all Hare code. We will ship hare-update rules to make it
+easier to migrate affected code, but be aware that some manual intervention will
+still likely be required.
 
-The hardware layer was not quiet either. In late 2011, flooding in Thailand disrupted hard drive manufacturing so severely that a user named cwl@apaqdigital posted an urgent vendor alert: Western Digital had cancelled all weekly and quarterly pricing programs, Seagate supply was "very tight," and the shortage was expected to last through Q4. Six hundred and thirty-nine replies follow, many asking whether providers are running RAID. By mid-decade, SSD appears 494 times in the corpus, and the conversation about spinning rust fades.
+## Release highlights
 
-Consolidation arrives. In 2016, WiredTree — mentioned 510 times across the decade, a Chicago managed VPS provider — is acquired by LiquidWeb. A user named ukbdl, a customer of years, posts asking whether the acquisition is good news, bad news, or nothing to worry about. Seven hundred and fifty replies suggest the community is unsure. The median plan price in 2016 is $20.00 per month.
+- if..let expressions
+- More flexible Hare module configuration (hare.ini)
+- Improvements to match-like semantics
+- @defined expressions
+- X.509 support
+- statvfs and fstatvfs support
+- Multicast support for net::
 
-The decade closes with cPanel itself, the platform mentioned more than any technology except PHP, raising prices after a VC buyout. "Massive cPanel price rises [merged]" appears in 2019 with 750 replies. Mike from MDDHosting writes that a modest increase would have drawn a groan; instead, providers are evaluating migration off cPanel entirely. The median plan price in 2019 is $26.50. Thread counts have fallen from 98 in 2010 to 7. The forum is quieter. The infrastructure it documented has grown more expensive, more consolidated, and less willing to be measured by the people who built it.
+### More flexible Hare module configuration (hare.ini)
 
-In December 2020, a user called main posted a link to the CentOS blog and the thread filled with 257 replies before anyone could agree on what, exactly, had just died. CentOS was pivoting to Stream. The stable release that half the budget hosting industry had built its stack on was being walked behind the shed, and respondents were still arguing about whether "CloudOS" was a real product name when the practical answer arrived: it didn't matter, because everyone would need to move regardless.
+Hare’s simple tag-based system of organizing Hare modules has served us well for
+a long time, but it’s not flexible enough to comfortably handle a lot of
+different situations. To refresh your memory, Hare modules often look something
+like this:
 
-That thread set the tone for the decade. The 2020s in web hosting were less about innovation than about the slow erosion of cheap infrastructure everyone had taken for granted. cPanel, mentioned 1,028 times across the decade's crawled threads, raised its prices in 2020, again in 2021, again heading into 2022, again in 2024, and again for 2026 — each increase producing its own merged thread on WebHostingTalk. The 2021 thread "Important pricing changes to your WHMCS license [Merged]" pulled 680 replies, one of which included a threat to sue "whoever is behind this conspiracy." WHMCS, the billing system mentioned more than any other company at 477 times, followed cPanel's playbook with its own 2024 increase. The median plan price swung from $8.50 in 2020 to $29.99 in 2021, settled to $13.50 in 2022, jumped to $39.95 in 2023, then eased to $19.95 in 2024 and $15.50 in 2025. The volatility said more than any single number.
+```
+mymodule/
+  +linux/
+    linux_impl.ha
+  +freebsd/
+    freebsd_impl.ha
+  utils+x86_64.ha
+  utils+aarch64.ha
+  portable.ha
+```
 
-People looked for exits. The 2022 thread "Enhance Web Hosting Control Panel - Beta!" gathered 325 replies from hosts testing a Docker-based alternative that charged $171.50 per month for 1,000 accounts, against cPanel's $308.00 for the same workload plus CloudLinux licenses at $18 each. DirectAdmin, mentioned 306 times, became the default fallback, but even its partisans conceded it wasn't cPanel. The 2024 "Webuzo Control Panel" thread found a host who had tested the panel on four shared servers and admired the new file manager but still needed to ask whether anyone ran it at scale. Nobody had a confident answer. When LiteSpeed released its own cgroups implementation in 2024 as an alternative to CloudLinux's LVE Manager, the thread drew 101 replies, mostly from people hoping it would eventually be free.
+Modules can still be organized like this by default, these are now “automatic”
+modules. However, if you want to fine-tune the module assembly process, you can
+now add a `hare.ini` file to your module root. Using this, you can:
 
-The outages kept pace. Webnx went dark in 2021, 558 replies. Managed.com took down VPSes for 18 hours in 2020. A power failure at Prime Dallas DC in 2024 left failed PDUs and burned devices, one user driving to the facility because on-site staff couldn't be relied upon. Quadranet's downtown LA network went partial in 2025 and the thread ran to 750 replies — the longest of the decade. ConfigServer, maker of CSF, the de-facto cPanel firewall for 25 years, announced it would close on August 31, 2025. A fork appeared in the replies.
+- Manually enumerate the source files for each build configuration
+- Define symbols based on the build configuration
+- Link to pkg-config dependencies or other libraries
 
-RamNode sold to InMotion Hosting in 2021, and a user named whmcsguru pointed out that "service isn't unchanged" no matter what the press release said. MightWeb shut down in 2022 with no timeline. HostMantis, sold to Dynamic Hosting, pointed one new customer's account at another customer's files. Downtown Host stopped answering tickets sometime in 2020, the admin mailbox full and bouncing. The pattern was consistent enough to be unremarkable, which was itself the remarkable thing.
+This should make it a lot easier to configure and re-use code targetting many
+different platform configurations. Here’s a (trimmed down) example of the rt::
+module from the standard library:
+
+```ini
+sources = abort.ha entry.ha initfini.ha u64tos.ha ensure.ha env.ha globals.ha
+sources = memfunc_ptr.ha memcpy.ha memmove.ha memset.ha strcmp.ha
+sources = hare.sc
+
+[+libc]
+def WITH_LIBC = true
+sources = libc/exit.ha libc/start.ha libc/malloc.ha
+
+[+libc -test]
+sources = libc/main.ha
+
+[+test]
+def WITH_TEST = true
+sources = test/main.ha
+
+# Included if no rules have been matched prior to this point:
+[^]
+sources = main.ha
+
+[-libc]
+sources = malloc.ha heap.ha exit.ha
+
+[+linux]
+sources = abort_posix.ha
+[+linux -libc]
+sources = start_sysv.ha alloc_mmap.ha
+[+linux +x86_64]
+sources = linux/x86_64/restore.s
+[+linux +x86_64 -libc]
+sources = linux/x86_64/start.s
+
+[+freebsd]
+sources = abort_posix.ha freebsd/brand.s
+[+freebsd -libc]
+sources = start_sysv.ha alloc_mmap.ha
+[+freebsd +x86_64 -libc]
+sources = freebsd/x86_64/start.s
+
+# ...continued...
+```
+
+Another example comes from hare-sdl3, which is simple:
+
+```ini
+sources = *.ha
+dependencies = sdl3
+```
+
+With this simple change, `hare build` will now automatically consult pkg-config
+for the necessary flags to link with SDL3, so one needn’t manually link to
+dependencies which are managed by an integration module.
+
+One can also handle weirder dependency configurations, like SDL2’s special
+snowflake pkg-config replacement:
+
+```ini
+sources = *.ha
+libs = $(sdl2-config --libs)
+```
+
+For details on using hare.ini yourself, consult the new hare.ini(5) man page
+after updating Hare.
+
+### if..let expressions
+
+Consider the following match expressions:
+
+```hare
+match (x) {
+case let x: int =>
+    // ...
+case => void;
+};
+
+match (x) {
+case let x: int =>
+    // ...
+case =>
+    // ...
+};
+```
+
+In these simple cases, where there’s only one meaningful branch, or one branch
+plus a catch-all, we have introduced the more concise “if..let” syntax. Both of
+these can be simplified thusly:
+
+```hare
+if (let x: int = x) {
+    // ...
+};
+
+if (let x: int = x) {
+    // ...
+} else {
+    // ...
+};
+```
+
+### Improvements to match-like semantics
+
+We took advantage of the compiler refactoring necessary to support if..let to
+make more general improvements to “match-like” semantics throughout Hare – `is`
+and `as` expressions are now routed through the same codegen as match and
+if..let. The upside of this is that you can now, for example, use `as` on
+pointers:
+
+```hare
+let x: (int | uint) = 10i;
+let y = &x as *int;
+```
+
+### @defined expressions
+
+A simple improvement, as part of our research into expanding the compile-time
+features of Hare: `@defined(ident)` can be used to test if a given symbol is
+defined in the scope in which it appears.
+
+### X.509 support
+
+The Hare standard library now includes the `crypto::x509` module – a big step
+forward in efforts towards Hare-native TLS support. This module provides
+certificate parsing and validation, and imports the system certificate store.
+It’s not entirely complete, currently lacking support for creating new
+certificates, and dealing with certificate revocation. Nonetheless it is a
+remarkable achievement from our resident crypto expert, Armin :)
+
+### statvfs and fstatvfs support
+
+The os:: module now supports statvfs and fstatvfs functions, which can be used
+to query filesystem statistics (e.g. number of inodes, mount path, etc).
+
+### Multicast support for net::
+
+The net:: module now offers support for joining and leaving multicast groups for
+IPv4 and IPv6.
+
+## Breaking changes
+
+Hare users may be impacted by the following breaking changes:
+
+**Splitting up rt::**
+
+The low-level portions of the standard library have been split into three
+separate modules:
+
+- rt::: Hare runtime
+- sys::: syscalls and system declarations
+- arch::: architecture-specific support
+
+If your Hare code directly makes syscalls or otherwise digs into rt:: to get its
+work done, you may have to move your symbol references to the appropriate
+namespace.
+
+**types::c:: removals**
+
+The types::c:: module has removed `(u)int_least_t` and `(u)int_fast_t`.
+
+**debug::backtrace**
+
+This function now accepts an I/O handle to write backtraces to, rather than
+unconditionally writing them to os::stderr. It now returns errors as well.
+
+**shlex**
+
+shlex::quotestr can now return nomem.
+
+**strconv**
+
+String to integer conversion functions no longer accept a leading “+” symbol in
+the input.
+
+**hare::parse::doc**
+
+hare::parse::doc now requires the user to provision their own bufio::scanner for
+the input, rather than handling this itself.
+
+**fs::iter**
+
+fs::iter has been reworked to remove the `ftype` field, which is not
+consistently available on all filesystems or operating systems.
+`fs::dirent_type` is now available to retrieve the same information, falling
+back on stat if necessary.
+
+**crypto::blake2**
+
+crypto::blake2b has been renamed to crypto::blake (and blake2s support has been
+implemented in the same module).
+
+**bufio::newscanner_buf**
+
+`bufio::newscanner_static` has been renamed to `bufio::newscanner_buf`.
+
+**math::fenv**
+
+The math::fenv family of functions has been removed, as there is no way to
+concretely implement them without invoking undefined behavior.

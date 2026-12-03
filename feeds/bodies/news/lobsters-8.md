@@ -1,21 +1,129 @@
-Today we are releasing the first beta of [Laravel Rust](https://laravel.com/rust), bringing the full-stack philosophy and feature set of Laravel to Rust, including routing, middleware, sessions, authentication, database models, queues, mail, workflows, and testing helpers.
+In 1978, the ACM published an algorithm by Robert Morris for [counting
+large numbers of events in small registers](https://dl.acm.org/doi/pdf/10.1145/359619.359627). It uses one byte to
+keep track of the approximate logarithm of the count, and randomly
+increments the logarithm with a probability that scales with the value
+of the count. You can tune the range and precision of the counter by
+adjusting the base of the logarithm. Morris suggests pre-calculating a
+table of probabilities so that no difficult calculations are needed at
+runtime.
 
-Laravel Rust is not a blind port of Laravel to Rust. It is Laravel reimagined in idiomatic Rust for a modern, high-performance stack, thoughtfully curated for a great developer experience when building with AI. Every new application ships with built-in agent skills that guide coding agents on how to write and test idiomatic Laravel Rust code.
+Recently I learned [from emsenn](https://kolektiva.social/@emsenn/117715639590667072) about a 2009 paper by Miklós
+Csűrös titled [approximate counting with a floating-point
+counter](https://arxiv.org/abs/0904.3062). It changes Morris’s algorithm to use a binary log-linear
+counter instead of a pure logarithm. It reminded me of my [hg64
+log-linear histograms](https://dotat.at/@/2022-10-12-histogram.html), so I thought it would be fun to
+implement, especially since the algorithm can be made shorter and
+faster.
 
-Laravel Rust is built with [the forward-looking perspective](https://laravel.com/blog/a-letter-to-the-laravel-community) that humans will increasingly neither write nor manually read application code at scale. In that world, strong guardrails, strict compilers, and batteries-included conventions matter more than ever.
+## [representing a counter](https://dotat.at/@/2026-12-02-approx-count.html#representing-a-counter)
 
-Laravel Rust brings the battle-tested conventions, philosophy, and productivity of Laravel to Rust as a high-performance full-stack framework built to thrive in the AI age, giving you a solid foundation to build the most ambitious, mission-critical web applications of the future.
+We need to choose the number of bits to use for the exponent and
+mantissa of each approximate floating point counter. Typically the
+exponent will be 5 or 6 bits, corresponding to an unpacked exact
+counter of 32 or 64 bits. The mantissa will typically be the rest of
+an 8 or 16 bit integer (though languages such as Zig and C23 allow
+more adventurous integer sizes). I’ll call the approximate counter
+type `usmol` and the unpacked counter type `ubig`.
 
-Today, Laravel Rust is near feature parity to [Laravel PHP](https://laravel.com/php), and the small gaps that remain will be closed within the coming weeks.
+```c
+    #define EXPBITS 5
+    #define SIGBITS 3
 
-There is far too much in this release to cover in a single blog post, so the sections below walk through only some of the highlights. To explore everything Laravel Rust includes, from authentication, encryption, and file storage to task scheduling, console commands, and package development, dig into the full [Laravel Rust documentation](https://laravel.com/rust/docs).
+    typedef unsigned _BitInt(EXPBITS+SIGBITS) usmol;
 
-In our [internal benchmarks](https://laravel.com/blog/laravel-rust-benchmark) on [Laravel Cloud](https://laravel.com/cloud), Laravel Rust runs 18x faster than Laravel PHP while using significantly less CPU and memory, significantly decreasing infrastructure cost, tail latency, and increasing how much traffic a single instance can absorb during a spike.
+    typedef uint32_t ubig;
 
-Laravel Rust is built end-to-end on [Axum](https://docs.rs/axum) and [Tokio](https://tokio.rs), so the entire stack is asynchronous at its core: HTTP handlers, middleware, database queries, the HTTP client, Redis, queues, S3, SQS, and WebSockets are all non-blocking, and blocking work such as bcrypt password hashing and local disk I/O is offloaded onto Tokio's blocking thread pool. When one request waits on a slow database query, a third-party webhook, or a long-running AI API call, those same threads keep serving thousands of other requests, background tasks, and queue jobs without stalling.
+    static_assert(sizeof(ubig) * 8 == 1 << EXPBITS,
+                  "ubig must match EXPBITS");
+```
 
-Rust's type system unlocks huge improvements across the framework. Database column names, relationships, validated form inputs, authorization checks, and secret values are verified at compile time before your code reaches production.
+It’s straightforward to extract the exponent and mantissa from a
+`usmol` counter. Unpacking a `usmol` into a `ubig` is slightly tricky.
 
-## [#](https://laravel.com/blog/introducing-laravel-for-rust#routing-and-handlers)Routing and handlers
+Like hg64 and IEEE754, normal numbers (with a nonzero exponent) have
+an implicit leading bit, and denormal numbers (exponent is zero) do
+not. The effect is that small counts are represented exactly in a
+`usmol` (up to 2*MANTISSA, covering denormal numbers and exponent ==
+1), and larger counts are shifted by the exponent.
 
-When someone visits a page or submits a form, Laravel matches the request against the routes you register in `src/routes/web.rs` and `src/routes/api.rs`. You can start with inline closures, use route model binding to load a record directly from a URI segment, and move larger endpoints into handler modules under `src/http/handlers/`:
+(I don’t need the inverse conversion here, but it is used by hg64 to
+map a sample to a histogram bucket, truncating the value by shifting
+right.)
+
+```c
+    #define MANTISSA (1 << SIGBITS)
+
+    static inline ubig
+    exponent(usmol approx) {
+        return(ubig)(approx / MANTISSA);
+    }
+
+    static inline ubig
+    mantissa(usmol approx) {
+        return(ubig)(approx % MANTISSA);
+    }
+
+    static inline ubig
+    unpack(usmol approx) {
+        ubig e = exponent(approx) - 1;
+        ubig m = mantissa(approx) | MANTISSA;
+        return(approx < MANTISSA ? approx : m << e);
+    }
+```
+
+## [bumping a counter](https://dotat.at/@/2026-12-02-approx-count.html#bumping-a-counter)
+
+Because binary floating point uses logarithms in base 2, we need the
+probability of incrementing the counter to scale with 2^-*e*.
+Specifically, we want the probability of increasing the counter to be
+100% when its exponent is 0 or 1, 50% when the exponent is 2, 25% when
+it is 3, etc.
+
+Csűrös does this by getting a random bit *e* times in a loop and
+incrementing the counter if they are all zero. A more efficient way to
+do this on a computer is to get a `ubig` word full of random bits and
+count the leading or trailing zeroes.
+
+There are [a variety of bit scan functions](https://en.wikipedia.org/wiki/Find_first_set) that differ in how
+they number bits and what they do when the word is entirely zero. The
+POSIX `ffs()` family has the advantage of no undefined behaviour, but
+it weirdly counts from one. However this oddity turns out to match the
+way denormal numbers give our exponent an off-by-one bias.
+
+So for instance, when our exponent is 2 and we want a 50% probability,
+we want `ffs()` to return 2 or more.
+
+OK, that determines when to increment the mantissa given a particular
+exponent. But how does the exponent get incremented? Like Csűrös, we
+put the exponent immediately to the left of the mantissa; when the
+mantissa overflows, it rolls over to zero and the exponent ticks up.
+No special cases are needed.
+
+The resulting code is short:
+
+```c
+    usmol
+    bump(rng_t *rng, usmol approx) {
+        ubig r = ubig_random(rng);
+        ubig z = (ubig)ffsll((long long)r);
+        ubig e = exponent(approx);
+        return(approx + (z >= e));
+    }
+```
+
+## [considerations](https://dotat.at/@/2026-12-02-approx-count.html#considerations)
+
+Morris allows you to smoothly tune the allowable range and precision
+of a counter by adjusting the base of the logarithm. By contrast,
+Csűrös has very lumpy 2^2^n choice of ranges; that isn’t necessarily
+bad because it’s normal for programmers to have to choose between
+`uint32_t` and `uint64_t`.
+
+Morris uses a lookup table to determine the probability of
+incrementing, which is tolerable for an 8 bit counter, but it can get
+large for wider counters. Csűrös just uses a few instructions and
+bigger counters don’t need much more.
+
+So I don’t think either algorithm is clearly better than the other,
+except that Csűrös has the winning fun factor of bithacking a bespoke
+floating point format.
