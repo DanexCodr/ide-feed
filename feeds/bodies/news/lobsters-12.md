@@ -1,82 +1,140 @@
-When I speak to AWS customers, especially developers and technology leaders, the most common question I get is: how do I ship high quality code now? Or it’s variants: how do I avoid shipping slop? What does testing look like now? Do I still need code review for quality? Etc.
+Deno will always be a part of me and while the team have moved into Cloudflare,
+this is yet again a time in my life where the best didn't win.
 
-This is an important question for software of all kinds, but most critical for what I’d call *systems software*. The low-level components that we build other components on top of. Databases, schedulers, object stores. That kind of thing.
+![A funeral for Deno the dinosaur](https://kitsonkelly.com/posts/demise-of-deno/hero.jpg)
 
-In this post, I dive into [lease client](https://github.com/marcbrooker/lease-client), a distributed lock client backed by Aurora DSQL or DynamoDB. *lease client* is a useful piece of software in its own right (the [Java predecessor](https://github.com/awslabs/amazon-dynamodb-lock-client) has over 500 stars, and many more downloads), but I primarily built it as an example of what I consider today’s best practices for building correct systems software.
+## Pre History
 
-This code is likely to have the lowest bug density of any code I’ve written in 30 years of writing software for money. And that’s despite me not having read or reviewed a single line of the implementation.
+The first time, was with Dojo Toolkit. I started contributing to Dojo in the 1.4
+era. It was true that jQuery and MooTools were already pretty big, but IBM had
+selected Dojo Toolkit for its web interfaces and there was a moment where Dojo
+could have gone really big. Dojo's Dijit were web components before web
+components were a thing. I took over the project lead for Dojo 2, but Dojo 2 was
+too little too late as Angular and React were coming on the scene.
 
-This post dives into the approach, the tools I used, and the remaining gaps.
+## Birth
 
-But first: is this *overengineering*? I think not, for two reasons. First, components like this have an awful lot of leverage. If they have bugs, everything on top of them behaves in an unexpected way. Second, this approach is not particularly expensive. Probably three hours of my time, and a day of [Kiro](https://kiro.dev/)’s time was all it took. That’s less time than it would have taken me to dash out a solid first release two years ago, and the quality bar here is much higher. I wouldn’t set this bar for most business logic code, but for lower-level implementations it seems to be the right one.
+Years passed, I moved to Australia, started back at consulting again, but I
+needed my hobbies. I heard about the announcement of Deno by Ryan Dahl and I was
+all for it. It was exciting, especially embracing TypeScript. I had fallen in
+love with TypeScript with Dojo 2 which had let me get to know Ander's and the
+team at Microsoft decently well, and to see a runtime that treated it as a
+first-class citizen was exciting.
 
-Let’s dive into the tools.
+Within two weeks of the announcement, I had my first PR accepted. I got involved
+quickly and I reached out to Ryan letting him know that my son was being born in
+August of 2018 and I had nothing better to do with my spare cycles than
+contribute to Deno during my parental leave.
 
-## The Tools
+A lot of us early contributors, including Bert, Bartek and Luca, were having a
+great time. Towards the end of the year, it was becoming clear that Deno needed
+its own eco-system of higher-order frameworks if it was ever going to establish
+itself and so I wrote oak to have a Deno "native" koa/Express.js type of
+middleware server framework. In February 2019 I conviced Ryan to speak with me
+at TSConf in Seattle which was the first time him and I got to meet in person.
+It was exciting, we were making a difference and I was getting more and more
+excited.
 
-**API Design**. The API is designed to resist misuse, in two key ways. First, we recognize that *leases* only correctly implement mutual exclusion under some timing assumptions (i.e. you have to check you hold the lease, and then do work within a certain amount of time). The `is_valid` API tries to make it as obvious as possible what the requirements are.
+Ryan and Bert started paying Bartek and Luca out of their pockets as they
+started to seek funding. While still in my spare time I had become a major
+contributor to Deno, heavily working the TypeScript integration and pipeline.
+The vision was clear, we were going to focus on web standards and have a
+batteries included development platform and runtime. Ryan extended that vision
+to edge compute, where the Deno runtime would be a full local environment and
+you could run that same code in the cloud and Deno Deploy was born.
 
-Second, we’ve added a *clock free* fenced write API, which makes it easy to write to the underlying data store while enforcing we hold the lock, in a way that doesn’t make assumptions about time or clock skew.
+After the seed funding landed, Ryan convinced me to come work for him. I was
+employee #3. My focus started to shift towards rounding out that local developer
+experience. I took over the VSCode extension, but also start working on the
+language server integrated into the runtime. The wider team too started
+integrating linters, formatting, documentation tooling, etc. We wanted an
+ecosystem where you could generate documentation from your code locally or when
+you published or shared your code online.
 
-This is important, because our goal isn’t to write correct software, it’s to enable people to build correct systems. The `Config` object is also defensive, and tries to reject all invalid or illegal configurations.
+## Leaving
 
-**The Spec**. The spec lays out what the client does, its assumptions, and the properties it needs to hold. Everything else grows from the spec. What I mean when I say that this code is *correct* is that it matches the spec. For that to be a useful property, the spec must match the expectations of programmers using this library.
+I left Deno on the best of terms all things considered. I was lonely and
+stressed. Being located in Australia isolated me from where all the decisions
+were being made. To actively participate in the future and direction of Deno, I
+needed to be up at 1AM. If I had been happy to sit in the corner and crank out
+features, that would have been great, but I wanted more and Deno needed more,
+and I couldn't give it.
 
-At a high level, the spec is broken into four parts: the *properties* (what we want to hold true), some *assumptions* (things we assume to be true), a structured text description of the protocol, and a *semantics* for the services we build on (i.e. how we expect DSQL and DynamoDB to behave).
+Ryan tried to talk me out of it, a couple times, but I went to the first all
+hands for Deno in Croatia, having already decided to move on, and had a great
+time. Ryan stressed with me how great it was and I told him that was exactly the
+problem. Getting to work with everyone for a couple of days in the same timezone
+and even the same room was totally energising, but something that was going to
+fade and frustrate me when I went back to Australia. Moving back to the US or
+the UK was just not going to work for my family or me, and so I had to say
+goodbye. Ryan finally understood.
 
-**Rust**. All of the runtime code is written in safe Rust, which provides a set of basic memory safety properties that help avoid basic issues in the code. We enforce the use of no `unsafe` in our runtime code at build time.
+## The inevitable sadness of reality
 
-**Design**. The code is split into two crates: a no-IO [core](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-core) containing the implementation of the lease algorithm, and a [client](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-client) containing the DSQL and DynamoDB interactions. Both need to be correct, but separating the core allows us to focus correctness work on the fundamental protocol without the messiness of the real world.
+We had lots of internal debates about how to deal with Node.js compatability.
+There was a lot of pressure, both externally and internally, to be able to
+co-exist with the Node.js ecosystem. I was pretty opposed to it, I felt it was a
+slippery slope that would distract resources and stop moving the platform
+forward. After the annoucement of the demise of Deno,
+[Ryan even said](https://news.ycombinator.com/item?id=50023277) that Deno had
+been "sucked into the gravity well of node compatibility." When we embarked down
+that path, Ryan tried to convince me that it was existential for Deno to start
+chasing Node.js compatibility. It was actually prescient, the Deno runtime, even
+with all the best ideas in the world, wasn't going to survive.
 
-**Direct proof**. We use the [Aeneas](https://aeneasverif.github.io/projects/) tool chain to translate Rust into Lean (via a few intermediate representations). This approach allows us to prove critical properties of the *actual core code*, not some abstract model of the code. We prove that the core code does not panic, that it implements core timing logic correctly, and some other key properties. This proof depends on the soundness of the Aeneas tool chain.
+Then came March-ageddon. Having been outside Deno for a couple years and off in
+my own little world, my social feeds got surprise flooded 18 March with a load
+of departures. It was clear Deno was in trouble. While I didn't know any real
+details and I didn't press for any, it looked like Stage 4 funding cancer to me.
 
-**Model Checking**. We use [Veil](https://veil.dev/) on a model of the protocol to check that the protocol we have implemented behaves correctly. This work is done with an exhaustive breadth-first search of the state space that checks at each step that no safety properties have been violated. Our model check works on a small *instance* of the problem (two clients, three, steps, three writes), bounding the number of states it needs to check (this approach should be very familiar if you’ve used TLC to check [TLA+](https://lamport.azurewebsites.net/tla/tla.html) code). Despite the bounding, our model check explores 10,198,126 unique states. Model checking allows us to check concurrency and failure properties that are difficult to prove in Aeneas’s model.
+Through all it though, I still loved Deno. Yes, there was a part of me in there,
+but everything was just that bit easier in Deno, even in the era of the rise of
+AI coding agent. One of my favourite "secret" features was that my coding
+harness of choice, [omp](https://omp.sh/) supported hooking into the Deno
+language server built into the runtime. That meant my agent could totally access
+things like refactoring. I worked to improve skills to teach it how to run
+`deno doc` and get structured documentation for stuff directly from code. It
+*just worked*.
 
-**Refinement**. We build a [refinement proof](https://lamport.azurewebsites.net/pubs/abadi-existence.pdf) in Lean which links the abstract Veil model and the model Aeneas extracted from the code. This allows us to use Veil’s proof capabilities to prove (via inductive invariants) some of the temporal properties of the code. Unlike the bounded model checking results, these are real proofs. The most critical properties we prove on this path are *P2* and *P3*, our monotonicity and total ordering properties.
+My biggest issue was that post March-ageddon, Fresh 2 development had stalled
+and it was quickly showing its age. I guessed Deno was on life-support now, but
+I was still sticking with it, but had to look at alternative frameworks for my
+pet project apps and I landed on Astro. Astro works really well under Deno and
+Deno even formats `.astro` files.
 
-> P2: If session S2 acquires the lock after session S1 did, then `S2.fence > S1.fence`. The store’s `fence` never decreases.
-> P3: Every `fenced` operation that succeeds was issued by the session the store named as owner when the operation took effect.
+There were even more signals though, Bun getting acquired by Anthropic was a big
+one. It was making it clear, the value in JavaScript/TypeScript runtimes was not
+in being an alternative to Node.js. Node.js had awoken, somewhat provoked by
+Deno and Bun, and neither served a legitimate purpose anymore. My view is that
+Bun has simply become Claude Code's runtime. It will serve no other master.
 
-**Inductive invariants**. We prove inductive invariants for key properties like `P1` (our mutual exclusion property) on the Veil model, extending our confidence in the protocol to instances of all sizes. This proof currently adds a [cvc5](https://cvc5.github.io/) to our trusted compute base, but I expect that with more agent time we could prove these same properties with Lean.
+That meant either Deno would need another purpose, quickly, or it would die.
 
-**Deterministic simulation**. Using [turmoil](https://docs.rs/turmoil/latest/turmoil/), we run deterministic simulation tests on the core library and async driver. These tests inject failures, different timing conditions, and different patterns of API use. The tests run against simulated store implementing the semantics we require DSQL and DynamoDB to implement for us. The simulations also force 15 rare protocol transitions to occur, making sure that they aren’t missed.
+## Untimely demise
 
-**Runtime monitoring**. As the deterministic simulations run, we use the same Lean code that checks each state in our model checking phase to check that the simulation state is legal. Conceptually similar to [PObserve](https://github.com/p-org/PObserve), but at test time. This approach lets us test that each simulation run only follows transitions formally allowed by our model.
+It died, but in a bit of a strange way. Ryan, in my view, is a builder of better
+mouse traps, but once he builds the better mouse trap, he doesn't have the
+temperment to hang around for too long. Node.js was a actually a better mouse
+trap of "dumb" blocking HTTP servers. Deno was a better Node.js mousetrap. Deno
+Deploy was a better edge worker. JSR was a better package ecosystem. Celld was
+better edge persistence. Ry likes to solve problems and fix things he feels are
+"wrong". While he cares about the larger community and ecosystem, it isn't what
+drives him.
 
-**Mutation testing**. At the proof level, model checking level, and deterministic simulation testing level we check that the tests fail if things are changed. This helps us test whether our proof is vacuous (i.e. proves something uninteresting), and whether our model checking and simulation catches actual bugs. Beyond mutation testing, we also check for non-vacuity in a few other ways, including: making sure our Lean code has no `sorry` and no new axioms, cross-checking the monitor’s correctness definition against the proof, and injecting a false condition into the proof and checking that the proof fails.
+Honestly, no matter how much I love Deno, Cloudflare is the best place for him,
+Bert and the rest of the team. They can focus on fixing hard problems but have
+an organisation that can continue to carry the long term load of the
+consequences of fixing those problems.
 
-**Unit testing**. No software correctness practice would be complete without some basic low-level unit tests. These are fast, cheap to run, and can easily find simple regressions in the code. Property-based testing is used for some properties (like the round-trip of the state codec, and strongly rejecting invalid stored states).
+It has left me longing for my little all in one, well formed, runtime. But I
+have migrated most of my pet projects to a refreshed Node.js eco-system which
+while it ain't perfect, if you know what you are doing is a lot better than it
+was when I left it for Deno Land back almost a decade ago.
 
-**Integration testing**. As a final step, we test the code against real DynamoDB and DSQL tables.
-
-**Assumptions**. By its very nature, this code makes some assumptions about some things it depends on. Every proof and test is in context of these assumptions.
-
-> A7: Lock records are never deleted while any session or fenced resource might still use their fence.
-
-Others come from the definition of *leases*, and are assumptions behind the very idea of using time for mutual exclusion.
-
-> A1: Each client’s monotonic clock runs at a rate within `[1-ρ, 1+ρ]` of real time.
-
-One subtlety around assumptions is that only some of the properties depend on some of the assumptions. For example, our mutual exclusion property `P1` depends on bounded clock drift (`A1`), but our monotonicity and fence ordering properties do not.
-
-**Dependencies**. We assume that the backend store, DSQL or DynamoDB, behave as documented in some key ways. Mostly this comes down to *linearizable reads*, and *compare-and-swap* offering strict serializability (which, for DSQL, requires us to structure the schema in a way that a CAS always results in *write-write* conflict). These aren’t edge cases for either database, so we’re not depending on unusual functionality here.
-
-**Not all properties are proven**. Specifically, our ‘no spurious loss’ property `P5` is only model checked. This is a liveness property and not a safety one, but there’s still a gap here which appears like it could lead to live lock if the model checker misses a case.
-
-*Is this code bug free?* No, that seems unlikely. But, as I said above, I’m pretty sure this is the lowest bug density code I’ve ever written.
-
-*How much expertise does it take to build this way?* Some, in knowing what you need to ask for in the first few prompts, but not much. You don’t need to be able to read or write Lean, or even really know what terms like *proof* and *bounded model checking* mean exactly. In my mind, this is the biggest single technical advancement of the agentic coding era: advanced correctness tools are now usable by non-experts.
-
-This was my first prompt:
-
-> I want to build a version of https://github.com/awslabs/amazon-dynamodb-lock-client in Rust, supporting both DynamoDB and DSQL. I really want a great formal verification story. But it seems Verus doesn’t work well with this kind of distributed thinking, and it’s not clear how to connect a Lean+Veil story to the Rust code reliably. Maybe https://hydro.run/ would help. Let’s start by brainstorming the approach to verification.
-
-A bit of back-and-forth followed, but none of it requiring deep expertise beyond what most distributed systems developers could learn. But what you do need to be clear on is what problem you’re trying to solve. “Go build something” isn’t going to achieve what we need.
-
-*Do you understand this code?* In a sense, yes. I understand the properties and assumptions, and understand the lease protocol well. In another sense, no. The Rust code is an implementation detail I haven’t read, and I don’t understand the details of how it works. In a deeper sense, I think I understand this project more deeply than most code I wrote, because I could focus on properties and assumptions (as I wrote about in [What does it mean to understand what we built?](https://brooker.co.za/blog/2026/11/16/understanding.html).
-
-*Why Aeneas and not Verus?* Aeneas seemed like a better fit for this kind of code, while Verus seems like a better fit for things that do more low-level bits-and-byte work (especially with *unsafe*). I’m not 100% sure I made the right decision here, but I do like Aeneas’s approach.
-
-*What about bugs in the prover? Don’t people find Lean bugs all the time?* I’d recommend reading [Leo’s posts on this topic](https://leodemoura.github.io/blog/2026-8-24-postmortem-for-the-kernel-soundness-bug-hunt/) and learning about the [verified kernels](https://leodemoura.github.io/blog/2026-10-15-lean-now-ships-with-verified-kernels/). But there are risks here: Lean could be broken, Veil could be broken, Aeneas could be broken, our CPU could be broken, etc. If I was a mathematician, I’d be spending a bunch of time thinking about those things. But I’m an engineer, and so I get to do something much less absolute. I get to compare this to the past: is this a higher bar for correctness than what I could have achieved without these tools. The answer is unequivocally *yes*.
-
-*How do I learn to do this?* Try it. That’s the first step. Pick something you want to build, and work with your favorite coding agent to build it this way. If you want to know more about what we do at AWS, check out the S3 team’s [great pair](https://www.amazon.science/publications/using-lightweight-formal-methods-to-validate-a-key-value-storage-node-in-amazon-s3) [of papers](https://www.amazon.science/publications/validating-a-high-performance-cloud-object-store-with-lightweight-formal-methods) about applying formal methods to systems software. We did a survey in [2025](https://cacm.acm.org/practice/systems-correctness-practices-at-amazon-web-services/) and [2015](https://cacm.acm.org/research/how-amazon-web-services-uses-formal-methods/), but much of what we say there is a bit stale.
+Also, I hate to say it, majoring in DX isn't how you win in the rise of agentic
+coding. We have to give agents tools that work for them and have toolchains that
+inform agents what is good and bad. You tell an agent how to approach a problem,
+it will go assemble its own toolkit to accomplish it, or even build it own
+tools. That is a major shift and really a problem Deno ultimately wasn't
+positioned to win, so I don't blame Ryan, Bert and team to moving onto other
+problems.

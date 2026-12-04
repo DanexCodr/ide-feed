@@ -1,9 +1,16 @@
-I’ve been a Mac user for a while, before moving back to Linux for various reasons. One of the things that work really well on macOS is its Personal Information Management (PIM) suite. More clearly: the Mail, Calendar and Contacts apps are three distinct apps that work well, and that work well together. I like having three different and focused apps.
+I’ve been happily using Helix (best editor in the world) for a while. I love its “batteries included” approach, because nobody has 30 years before them to craft the perfect configuration file. I love its “every change has to be intentional and fix an actual problem, it’s actually desirable to say no to Pull Requests” philosophy. But it has two major problems:
 
-I’ve never really found any email client, calendar and contact manager I liked as much as what Apple offers. There are occasionally decent mail apps, or decent calendar apps. There are clients that shove email, calendar, contacts (and often more) into a single app. But nothing really like the Apple PIM suite.
+1. It hasn’t had a release in about a year and a half, despite having significant improvement merged in its master branch.
+2. It doesn’t have clearly established governance models or ladder. This means that when the repo went dormant for several months, nobody could pick up the work.
 
-[Pimalaya](https://pimalaya.org/) is a PIM engine [funded by NLnet](https://blog.pimalaya.org/another-year-with-nlnet/). It’s a full suite with an email engine, a calendar one, a contact one, and more. All those engines read and write from a common store with a standardised format: a mere SQLite database plus a blobs directory, that can be carried from one device to another. In other terms, Pimalaya is an engine developers can use to create apps à la Apple Mail, Calendar, and Contacts. Pimalaya’s database is not just portable across devices: Pimalaya itself runs on all mainstream operating systems.
+I love Helix (best editor in the world) with all my soul, but it’s also missing some features that would make life much easier, like code folding for example. Its maintainers don’t owe anyone anything, but the project’s structure almost set them for burnout.
 
-Recently, Pimalaya [got its first stable release](https://blog.pimalaya.org/pimalaya-goes-stable/). I’m quite optimistic about it and what it means for email, contacts, and calendar clients in the near future. Developers can remain fully focused on creating Mail, Calendar and Contacts apps that integrate well with their target platforms, with all the boring and gory bits done by Pimalaya (because email is surprisingly difficult to get right).
+Several forks of Helix exist to make up for the lack of release, but most of them are band-aid on a wooden leg. They’re all about merging PRs that haven’t been merged upstream and releasing more often, but they still track upstream and rebase regularly. And that’s a good thing to do! To an extent.
 
-I’m looking forward to seeing what the future holds!
+When the upstream has gone dormant, a hard fork allows bolder decisions because you don’t have to worry about eventually rebasing and upstreaming your changes. A significant contributor to Helix, [matoous](https://github.com/matoous), forked it over the summer to create [Mitos](https://mitos.computer/). The reason given is
+
+> Helix built a strong foundation. Mitos is a chance to build on it at a faster pace, experiment with new features and different approaches to the architecture, and see where it can take us. For now, expect less stability and occasional breaking changes. Nevertheless, the end goal is similar - fast, robust, and extensible editor for all your needs.
+
+I liked the idea of keeping Helix’ spirit, but also experimenting more. Early on I opened [a discussion about governance](https://github.com/mitos-editor/mitos/discussions/881) to avoid repeating Helix’s mistake and the response has been positive: the project needs to experiment at a faster pace in its early days, but the maintainer is open to onboarding *properly* new maintainers eventually.
+
+I’m still using Helix for now, but now that [Mitos is available on homebrew](https://github.com/mitos-editor/mitos/issues/810#issuecomment-7346949938) I will give it a proper spin.

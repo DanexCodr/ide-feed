@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-04T07:37:00Z",
+  "updated": "2026-12-04T20:28:42Z",
   "items": [
     {
       "id": "devto-5097388",
@@ -323,6 +323,18 @@
       "url": "https://dev.to/georgekobaidze/c-15-unpacked-collection-expressions-finally-take-arguments-47mm",
       "image": "https://media2.dev.to/dynamic/image/width=1000,height=420,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2F535zxii9f686d8784jx9.png",
       "preview": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wgARCAANACADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAQID/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAH/2gAMAwEAAhADEAAAAaM91KGP/8QAGhAAAwEAAwAAAAAAAAAAAAAAAAEREgIhMf/aAAgBAQABBQJzSZRR8vBdqQwf/8QAFBEBAAAAAAAAAAAAAAAAAAAAEP/aAAgBAwEBPwE//8QAFBEBAAAAAAAAAAAAAAAAAAAAEP/aAAgBAgEBPwE//8QAFhAAAwAAAAAAAAAAAAAAAAAAECAh/9oACAEBAAY/Alp//8QAGxAAAgMAAwAAAAAAAAAAAAAAAAERITFRcZH/2gAIAQEAAT8hbBRJfiLPERE4cN7PWGtkRdy0f//aAAwDAQACAAMAAAAQ5J//xAAVEQEBAAAAAAAAAAAAAAAAAAAAEf/aAAgBAwEBPxCq/8QAFhEAAwAAAAAAAAAAAAAAAAAAEBEh/9oACAECAQE/EIh//8QAGxABAAMBAQEBAAAAAAAAAAAAAQARITFhQbH/2gAIAQEAAT8QARwOLUHCN/sdAtLxmQjRouPSDnRCfZ4yBAb7sbZR5yf/2Q==",
+      "color": "#3B49DF"
+    },
+    {
+      "id": "devto-5084719",
+      "title": "I Haven't Written a Line of Code in Months. And I Don't Know How to Feel About It.",
+      "desc": "By Damien Cosset | 3 min read",
+      "tag": "tutorial",
+      "published": "2026-11-20T23:04:09Z",
+      "order": 28,
+      "url": "https://dev.to/damcosset/on-finding-purpose-kk6",
+      "image": "https://media2.dev.to/dynamic/image/width=1000,height=420,fit=cover,gravity=auto,format=auto/https%3A%2F%2Fdev-to-uploads.s3.us-east-2.amazonaws.com%2Fuploads%2Farticles%2Finsoiomsbtsuktm6v36b.jpg",
+      "preview": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wgARCAANACADASIAAhEBAxEB/8QAFwABAAMAAAAAAAAAAAAAAAAAAwECBf/EABUBAQEAAAAAAAAAAAAAAAAAAAAB/9oADAMBAAIQAxAAAAHOYWSBSh//xAAaEAACAgMAAAAAAAAAAAAAAAABEQAQAiEi/9oACAEBAAEFApiED1b06//EABQRAQAAAAAAAAAAAAAAAAAAABD/2gAIAQMBAT8BP//EABQRAQAAAAAAAAAAAAAAAAAAABD/2gAIAQIBAT8BP//EABYQAQEBAAAAAAAAAAAAAAAAABEAIP/aAAgBAQAGPwKWdf/EABkQAQEBAQEBAAAAAAAAAAAAAAERADEQYf/aAAgBAQABPyHUDCYPSvX0hMzQv3d3/9oADAMBAAIAAwAAABBZP//EABURAQEAAAAAAAAAAAAAAAAAAAAB/9oACAEDAQE/EKj/xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAECAQE/ED//xAAYEAEBAQEBAAAAAAAAAAAAAAABEQAhMf/aAAgBAQABPxCd9yoC+TXhwdHJNQfLcYBeij45ooWIeG8K7//Z",
       "color": "#3B49DF"
     }
   ]

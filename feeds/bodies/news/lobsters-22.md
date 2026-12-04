@@ -1,322 +1,298 @@
-As I reinstalled one of my machines, I decided I would use it for dev work and
-media management. Those two *roles* have slightly different expectations in
-terms of available tools, services, settings, etc.
+Part of the Futhark dream is the ability to run high-level array programs on any
+parallel machine. We are still pretty far from that dream entering the waking
+world, but after merging [an experimental WebGPU
+backend](https://github.com/diku-dk/futhark/pull/2140), we can at least run
+Futhark code in browsers whilst taking advantage of the GPU, and since browsers
+seem reasonably popular these days, that seems worth noting. This post describes
+the development history behind this new WebGPU backend, goes into the reasons
+why WebGPU is a challenging target for Futhark, discusses which restrictions
+remain for Futhark programs that intend to run in a browser (they are pretty
+severe, and some are not clearly solvable), and argues for why I decided to
+merge a fragile and experimental backend.
 
-While looking for a solution that didn’t involve a dual boot, a different user,
-or a full `nixos-rebuild`, I stumbled upon [specialisations](https://wiki.nixos.org/wiki/Specialisation).
+I am not an experienced web developer at all, nor do I particularly like the web
+platform on its technical merits, but it is hard to dispute the fact that it is
+prevalent. For this reason, we have long been interested in running Futhark in
+the browser. This has actually been possible since [a WebAssembly backend was
+implemented by Philip Lassen](https://futhark-lang.org/blog/2021-08-26-futhark-in-the-browser.html), although
+I don’t think many people actually used it. The backend worked (and still works)
+by taking Futhark’s generated C code and compiling it to
+[WebAssembly](https://webassembly.org/) through
+[Emscripten](https://emscripten.org/), along with a bit of glue JavaScript to
+present a more friendly interface. Due to the efforts of the Emscripten
+developers, and the fact that Futhark produces pretty straightforward and
+portable C code, this backend actually supports the entire Futhark language.
+Through Emscripten’s support for POSIX threads, even multithreaded execution is
+possible through the `wasm-multicore` backend.
 
-In this post, I’ll use local VPN configuration to show how specialisations
-work.
+Yet while Futhark is intended to run everywhere, and a CPU is certainly part of
+everywhere, it is pretty clear that our main focus has always been GPU
+execution. Browsers have supported various GPU programming APIs over the years,
+but [WebGPU](https://webgpu.org/) is the newest and by far the nicest. Although
+mostly intended for graphics, it also has decent support for pure computation,
+which is the niche that Futhark is interested in. Therefore, in 2024 [Sebastian
+Paarman](https://github.com/spaarmann) implemented the beginnings of a WebGPU
+backend for Futhark as part of [his MSc
+thesis](https://futhark-lang.org/student-projects/sebastian-msc-thesis.pdf).
+Apart from laying the foundations of the backend, Sebastian also focused on how
+to test it, in particular by creating a rather elaborate setup for how our
+`futhark test` tool could talk to code running within a browser. At the
+conclusion of Sebastian’s project, the bones were in place, but only a very
+small part of Futhark could be handled, and it was not usable for most
+interesting programs.
 
-## Goal [¶](https://nobe4.fr/posts/nixos-specialisations/#goal)
+The following year, [Caleb Andreasen continued the work in his BSc
+thesis](https://futhark-lang.org/student-projects/caleb-bsc-thesis.pdf), which
+mainly consisted of addressing a rather ad-hoc list of limitations. Among the
+more interesting things, Caleb worked on proper floating-point support (such as
+infinities and NaNs) and atomic updates.
 
-I want to switch VPN configurations without editing my Nix config and
-deploying it every time. The machine stays mostly the same. Only a few settings
-and services change.
+This year, I then spent some time working on it myself, mostly by trying to
+systematically determine the limitations and setting up some reliable testing.
+In particular, I set up reliable non-browser testing using Node.js and CPU-based
+implementation of WebGPU. Despite many remaining limitations, discussed below, I
+think it is good enough for light use.
 
-Mullvad is configured [very simply](https://github.com/nobe4/dotfiles/blob/abf1df03d5e075afc39ba1c08b90ce8c7c28d47b/nixos/packages/network/mullvad/default.nix) with an optional [service](https://github.com/nobe4/dotfiles/blob/abf1df03d5e075afc39ba1c08b90ce8c7c28d47b/nixos/packages/network/mullvad/service.nix) for a more
-rigorous locking down of the network’s permissions:
+The basic idea of the WebGPU backend is similar to the WASM backends: generate
+some C code with calls to the WebGPU API, and compile it with Emscripten, which
+turns the CPU code into WebAssembly, but does not touch any embedded GPU code.
+Interacting with WebGPU from C is surprisingly well documented, and while there
+are some challenges related to mapping between C’s synchronous APIs and the
+asynchronous execution environment of the browser, all of this is papered over
+quite nicely by Emscripten through its
+[Asyncify](https://emscripten.org/docs/porting/asyncify.html) facility. The real
+challenge we encounter is actually expressing the GPU code itself (the
+“kernels”, which WebGPU calls “shaders”), which is done through the [WebGPU
+Shading Language](https://www.w3.org/TR/WGSL/) (WGSL), which is embedded as
+strings in the generated C code. *That* posed some difficulties, and required us
+to implement a completely new and custom code generator that uses a [new Haskell
+library for representing WGSL
+programs](https://hackage.haskell.org/package/language-wgsl-0.1.0.0).
 
-```nix
-# default.nix
-services.mullvad-vpn.enable = true;
+Futhark does not make particularly harsh demands of the GPU, and we even put
+[significant effort into doing clever things without requiring new GPU
+features](https://futhark-lang.org/blog/2020-07-13-bounds-checking.html). Yet even our modest requirements (or
+so I thought) exceed in some cases what WebGPU can provide, relative to what we
+are used to in OpenCL, CUDA, or HIP. I suspect the restrictions are rooted both
+in the incredibly hostile environment that browsers have to run in, as well as a
+desire for WebGPU to run even on terrible mobile GPUs.
+
+Some of the limitations are fundamental to WebGPU or WGSL, some can be worked
+around by Futhark programmers, and some can be avoided by changing how the
+compiler optimises code to avoid unsupported constructs. Unfortunately, there
+are cases where a Futhark program will not work with WebGPU, and where it is
+very hard for a programmer to understand the reason. Let me go through some of
+the cases.
+
+The simplest limitation is that double precision floating-point numbers are not
+supported in WebGPU. This can be avoided by not using the `f64` type in your
+Futhark programs. When Futhark’s OpenCL backend was first developed, the GPU on
+my laptop also had this restriction, so there was some vestigial code in our
+code generators for conditionally including `f64`-specific code, which we used
+to also handle this in WebGPU. I had actually planned to remove this facility,
+but I suppose we’ll keep it around for a little while.
+
+A sibling problem is that Futhark *always* requires the browser to support
+half-precision floating point numbers (Futhark’s `f16` type), whether they are
+used by the program or not. As of this writing, Firefox’s WebGPU implementation
+does not support this type, and so Futhark’s WGSL shaders do not work in
+Firefox. There is no deep reason for this except we never had to include [`f16`
+runtime code](https://futhark-lang.org/blog/2021-08-05-half-precision-floats.html) conditionally before, and I
+strongly suspect this can be solved using similar conditional compilation as we
+do with `f64` support, but I have not had time to try it out. **Update:** I
+decided to try it, and it works fine. This is no longer an issue.
+
+WGSL does not directly support 64-bit integers. For programs that use Futhark’s
+`i64` or `u64` types, we emulate these using 32-bit arithmetic. This works (no
+comment on performance…), but not when we want to perform 64-bit *atomic*
+operations. As a result, programs that compute for example
+[histograms](https://futhark-lang.org/examples/histograms.html) with 64-bit integers will fail to
+compile with the WebGPU backend. These are easy enough to avoid on their own
+(*just don’t do them*), but there are also some more exotic cases where the
+Futhark compiler may produce 64-bit atomic operations for internal reasons, and
+these will also fail to compile, for reasons that are somewhat opaque to the
+user.
+
+Futhark’s [mechanism for bounds checking in GPU
+code](https://futhark-lang.org/blog/2020-07-13-bounds-checking.html) relies on `goto` (structured `goto`, but
+still `goto`), which WGSL does not provide, and so any bounds checks ([and other
+dynamic safety checks](https://futhark-lang.org/blog/2026-11-14-fixing-failure-handling.html)) are silently
+ignored. Safety checks outside of code that ends up in WGSL shaders are
+maintained, which means most basic input validation code should remain
+operational. The workaround is that programmers should just not make mistakes.
+In principle, we could perhaps come up with another way of implementing bounds
+checking that is not based on `goto` - one option would be to extract control
+flow blocks into separate functions, as Futhark’s use of `goto` is equivalent to
+`return`ing from a function.
+
+The most thorny problem is that WGSL does not have first-class pointers. Futhark
+does not perform any pointer arithmetic, but it does need pointer *values*, or
+something equivalent. Consider an expression like the following:
+
+```
+let C = if cond then A
+                else B
 ```
 
-```nix
-# service.nix
-imports = [ ./default.nix ];
-
-services.mullvad-vpn.enableEarlyBootBlocking = true;
-```
-
-The goal would be to reuse the configuration as much as possible, and keep the
-diff minimal.
-
-## One system, several configurations [¶](https://nobe4.fr/posts/nixos-specialisations/#one-system-several-configurations)
-
-A specialisation is a block containing ordinary NixOS configuration. Its
-[`inheritParentConfig`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L63-L67) option defaults to `true`, so it
-inherits the **parent configuration**. Only the different values need to be
-declared.
-
-The variants are built alongside the parent configuration. They can appear in
-the boot menu, and they can be activated on the running machine, without
-rebuilding or rebooting.<sup>[1](https://nobe4.fr/posts/nixos-specialisations/#fn:1)</sup>
-
-With inheritance enabled, variants inherit the parent configuration, not each
-other. [Nested specialisations are ignored](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L74-L76).
-
-E.g.
+Suppose `C` is an array, and so are `A` and `B`. Taking a slightly naive view of
+how Futhark associates arrays with memory ([full story
+here](https://futhark-lang.org/blog/2024-03-06-array-representation.html)), we can imagine that `A` and `B`
+are represented at run-time as the pointers `A_mem` and `B_mem`. The imperative
+code for the conditional would then be something like this:
 
 ```
-parent
-├── special
-└── private <- doesn't inherit from 'special'
+var C_mem : ptr
+if cond:
+  C_mem <- A_mem
+else:
+  C_mem <- B_mem
 ```
 
-Let’s see a couple of things you could do with such a setup.
+In Futhark’s imperative-level intermediate representation, this assignment of a
+pointer value is a special `SetMem` construct. Unfortunately, this has no
+counterpart in WGSL. Pointer assignment is, to my knowledge, not possible. This
+is a major source of uncompilable Futhark programs, as not only is it perfectly
+natural to write conditionals that produce arrays, but Futhark also has various
+program transformations that have no particular compunctions about adding
+conditionals that produce arrays as they are usually not a problem.
 
-## Updating a file [¶](https://nobe4.fr/posts/nixos-specialisations/#updating-a-file)
+While very careful programming (basically, great paranoia about using arrays
+inside `map`, which is the main source of shaders) can avoid running into this
+issue, clearly we need to make improvements to the compiler. One possibility is
+to aggressively transform cases such as the `if` above to pre-allocate a `C_mem`
+of the right size (sometimes easier said than done), then copy the *contents* of
+arrays instead of just doing pointer assignment. [Since Futhark is
+pure](https://futhark-lang.org/blog/2026-04-22-value-oriented-programming.html) this can be done without
+semantic harm, although there is of course an overhead involved.
 
-Define the file in the parent configuration, then override its contents inside
-the specialisation:
+Another option is a more invasive change to WGSL code generation where we use a
+form of static analysis to associate each pointer with a *set* of possible
+pointers at run-time, and turn every single index into a conditional. Following
+on from the example above, we could produce code such as:
 
-```nix
-environment.etc."run-on-both.conf".text = "parent";
-
-specialisation.special.configuration = {
-  environment.etc."run-on-both.conf".text = lib.mkForce "special";
-};
+```
+var C_mem : int
+if cond:
+  C_mem <- 0
+else:
+  C_mem <- 1
 ```
 
-Both configurations manage the same `/etc/run-on-both.conf` file. Activating
-`special` changes its contents to `special`. Returning to the parent
-configuration changes them back to `parent`.
+And then an index operation such as `C[i]` would be translated to a conditional:
 
-[`lib.mkForce`](https://nixos.org/manual/nixos/stable/#sec-option-definitions-setting-priorities) gives the specialisation’s value a higher priority than the
-value in the parent configuration, avoiding a conflict.
-
-## Restarting a service [¶](https://nobe4.fr/posts/nixos-specialisations/#restarting-a-service)
-
-If a service reads a config file, it may need to restart when switching
-configurations.
-
-[`restartTriggers`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/lib/systemd-unit-options.nix#L315) links the file to the service. When its store path changes
-between configurations, [`restartIfChanged`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/lib/systemd-unit-options.nix#L548) allows NixOS to restart the
-service during activation. These options do not watch files for live changes.
-
-E.g.
-
-```nix
-systemd.services.run-on-both = {
-  wantedBy = [ "multi-user.target" ];
-  restartIfChanged = true;
-  restartTriggers = [
-    config.environment.etc."run-on-both.conf".source
-  ];
-};
+```
+if C_mem == 0
+  then A_mem[i]
+  else B_mem[i]
 ```
 
-## Running a service in only the parent configuration [¶](https://nobe4.fr/posts/nixos-specialisations/#running-a-service-in-only-the-parent-configuration)
+Since the total number of pointers available in a WGSL shader is statically
+bounded (due to no pointer arithmetic), this is always possible, but can of
+course have an utterly ruinous impact on performance when there are many
+options.
 
-Because the parent configuration is inherited, putting a service outside
-`specialisation.special.configuration` would not, by itself, make it exclusive
-to the parent configuration.
+I should note that not just conditionals are subject to this problem; *any* code
+that involves flow-variant arrays induces pointer assignment. In particular,
+`loop` will often do so.
 
-For this, one can use [`config.isSpecialisation`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L34-L39) and enable/disable a service.
-The services can run independently:
+As a related pointer issue, WGSL *functions* (not shaders) may only accept
+pointer parameters when using the extension `unrestricted_pointer_parameters`.
+Unfortunately, Firefox’s WebGPU implementation does not as of this writing
+implement this extensino. While the Futhark compiler [inlines very
+aggressively](https://futhark-lang.org/blog/2024-10-28-inlining.html), it will in some cases leave functions
+in WGSL programs, and sometimes those functions end up with pointer parameters.
+These will then not work in Firefox. Further, some of the runtime system code we
+prepend generated WGSL also contains functions with pointer parameters, so
+simply tweaking the inliner to be more aggressive is not going to cut it. I hope
+Firefox will just get around to implementing this extension, but if not, we’ll
+have to consider something invasive. I am very reluctant to contribute to the
+current near-monoculture of browser implementations.
 
-```nix
-systemd.services.run-only-on-parent = {
-  enable = !config.isSpecialisation;
-  # ...
-};
+Turning to a lighter problem, WGSL limits how many “storage buffers”
+(allocations) a WGSL shader may “bind” (access). The limit varies among
+implementations, but is usually not that many, but seems to typically be between
+10 and 20. Programmers can generally rely on one array being one allocation
+([but beware the value representation](https://futhark-lang.org/blog/2021-08-02-value-representation.html)),
+but with [hoisting](https://futhark-lang.org/blog/2026-11-18-hoisting-unsafe-code.html), fusion,
+[flattening](https://futhark-lang.org/blog/2026-07-31-full-flattening.html), and so on, it can be difficult to
+reason about how a program will ultimately be carved into shaders.
 
-specialisation.special.configuration = {
-  systemd.services.run-only-on-special = {
-    # ...
-  };
-};
-```
+This is a silly problem. Browsers really ought to just bump that constant, or at
+least allow programs to request a higher limit. *Yes*, I am aware that this
+could be used for browser fingerprinting. The web is an awful, awful place…
 
-## Identifying the configuration in Nix [¶](https://nobe4.fr/posts/nixos-specialisations/#identifying-the-configuration-in-nix)
+WGSL only permits memory fences in uniform control flow, meaning that all
+threads must reach the fence. This is essentially the same restriction as with
+barriers. In most cases this is not a problem for Futhark, but in the *specific*
+case where we implement very complicated histogram operators (tuple-typed) with
+spinlocks, we actually depend on thread-level fences to implement the spinlock.
+Our <del>workaround</del> solution is to just ignore fences when generating WGSL, but
+this *will* certainly produce wrong results for such histograms. I can also say
+with high confidence that there will be some other place where we insert a fence
+for subtle reasons, since memory model properties are not simply things you can
+ignore without future regret. But that is a discovery for the future.
 
-[`config.isSpecialisation`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L34-L39) tells a module whether the configuration being
-evaluated is a specialisation, but not which one. To get the name of the
-configuration being evaluated, one can [declare a custom option](https://nixos.org/manual/nixos/stable/#sec-option-declarations):
+### [Examples](https://futhark-lang.org/blog/2026-12-04-webgpu.html#examples)
 
-```nix
-options.specialisationName = lib.mkOption {
-  type = lib.types.str;
-  default = "parent";
-};
+Some of these restrictions sound pretty dire. Is the WebGPU backend useful at
+all? I think so! In fact, I have produced two new example programs that
+demonstrate execution of Futhark in your browser. Note that you must have
+enabled WebGPU in your browser for this to work, which is seemingly still not
+the default on all platforms. Further, due to the pointer parameter issue
+discussed above, Firefox rejects these programs, but they do work in Chromium.
 
-config.specialisation = {
-  special.configuration.specialisationName = "special";
-  private.configuration.specialisationName = "private";
-};
-```
+The examples are as follows:
 
-Other modules can read `config.specialisationName`.
+- [Mandelbrot](https://futhark-lang.org/examples/webgpu/mandelbrot.html) is a simple visualiser of a Mandelbrot fractal, which also shows how you can use JavaScript events to interact with the Futhark program.
+- [N-body](https://futhark-lang.org/examples/webgpu/nbody.html) shows how to do a timer-based animation.
 
-## Keeping data [¶](https://nobe4.fr/posts/nixos-specialisations/#keeping-data)
+Whilst these programs have been compiled with `futhark webgpu`, the exact same
+JavaScript API is exposed by `futhark wasm` and `futhark multicore`, so they
+could also be recompiled to run on the CPU instead. But where’s the fun in that?
 
-To keep a service’s data across switches, use a persistent state directory. For
-files that should disappear when the service stops, use a runtime directory.
+There is also [a repository of Futhark WebGPU
+examples](https://github.com/diku-dk/futhark-webgpu), mostly developed by Tudor
+Pal during an employment as a research programmer funded by [the STIBO
+Foundation](https://www.stibofonden.dk/). It contains more detailed examples on how to
+interact with Futhark code from JavaScript, and also some information on how to
+convince your browser to run WebGPU at all.
 
-A service can declare both:
+The WebGPU backend has known limitations, and some of them seem like they have
+reasonably achievable solutions. Yet I am not actively working on them, and
+while they are documented in the `futhark webgpu` manpage, I have not even
+bothered creating issues for them in our bug tracer. While I may fix some
+restrictions as interest and time permits, my main hope is that people will find
+something useful, fun, or interesting to do with Futhark’s WebGPU, and then I
+will fix the limitations in the order they matter to people (or document more
+precisely how to work around them).
 
-```nix
-serviceConfig = {
-  RuntimeDirectory = "specialisation-test"; # temporary
-  StateDirectory = "specialisation-test";   # permanent
-};
-```
+Currently the WebGPU backend uses the exact same compiler pipeline as the other
+GPU backends. I expect that it would be profitable to make somewhat different
+optimisation choices, or at least disable those optimisations that run into WGSL
+limitations. We do not have good infrastructure for having much backend-specific
+logic in the compiler pipeline, [mostly
+intentionally](https://futhark-lang.org/blog/2018-06-18-designing-a-programming-language-for-the-desert.html),
+but perhaps it is time to add it.
 
-Systemd’s [directory options](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#RuntimeDirectory=) create them before
-`run-on-both` starts:
+As a somewhat annoying wart, we do not currently test WebGPU on GPUs in our
+Continuous Integration suite. While our CI setup does have access to GPUs hosted
+at a compute cluster at the University of Copenhagen, which we use to test the
+other GPU backends, WebGPU implementations seemingly have to go through Vulkan,
+and that is missing from the cluster machines. I don’t think this is a big deal,
+as our Node.js/Lavapipe-based tests go through the same WebGPU frontend that
+(some) browsers use, but I am uncomfortable with the fact that we do not
+actually test the main intended execution environment.
 
-- RuntimeDirectory creates /run/specialisation-test, available as $RUNTIME_DIRECTORY. By default, systemd removes it when the service stops.
-- StateDirectory creates /var/lib/specialisation-test, available as $STATE_DIRECTORY. It survives service stops and reboots.
+I suppose we also need to actually benchmark the generated code at some point.
+Due to the challenges in getting this thing to *work at all*, I really have no
+idea how it performs. While I know some things (64-bit arithmetic…) are
+probably quite slow, most of the compiler is shared with the existing GPU
+backends, which we know are fast. Unfortunately, Futhark’s [usual benchmarking
+tools](https://futhark-lang.org/blog/2026-05-22-benchmarking-a-real-futhark-application.html) don’t really
+work when you run the code in a browser.
 
-## Switching configurations [¶](https://nobe4.fr/posts/nixos-specialisations/#switching-configurations)
-
-To switch to a specialisation, run its corresponding
-[`switch-to-configuration`](https://nixos.org/manual/nixos/stable/#sec-switching-systems). Like `nixos-rebuild`, it accepts actions such as
-`test`, `switch`, and `boot`.
-
-```bash
-$ /nix/var/nix/profiles/system/specialisation/special/bin/switch-to-configuration test
-stopping the following units: run-on-both.service, run-only-on-parent.service
-# ...
-starting the following units: run-on-both.service
-the following new units were started: run-only-on-special.service
-```
-
-The active services and configuration now match `special`:
-
-```bash
-$ systemctl list-units 'run-on-both.service' 'run-only-on-*.service' --all --no-pager
-UNIT                        LOAD   ACTIVE SUB
-run-on-both.service         loaded active exited
-run-only-on-special.service loaded active exited
-
-$ cat /etc/run-on-both.conf
-special
-
-$ cat /run/specialisation-test/events
-run-on-both special started
-run-only-on-special started
-```
-
-## Returning to the parent configuration [¶](https://nobe4.fr/posts/nixos-specialisations/#returning-to-the-parent-configuration)
-
-Use the parent configuration’s activation script to switch back:
-
-```bash
-$ /nix/var/nix/profiles/system/bin/switch-to-configuration test
-stopping the following units: run-on-both.service, run-only-on-special.service
-# ...
-starting the following units: run-on-both.service
-the following new units were started: run-only-on-parent.service
-```
-
-The services and files return to the parent configuration:
-
-```bash
-$ systemctl list-units 'run-on-both.service' 'run-only-on-*.service' --all --no-pager
-  UNIT                        LOAD   ACTIVE SUB
-  run-on-both.service         loaded active exited
-  run-only-on-parent.service  loaded active exited
-
-$ cat /etc/run-on-both.conf
-parent
-
-$ cat /run/specialisation-test/events
-run-on-both parent started
-run-only-on-parent started
-```
-
-The persistent history, however, kept the whole round trip:
-
-```bash
-$ cat /var/lib/specialisation-test/history
-run-on-both parent started
-run-only-on-parent started
-run-only-on-parent stopped   # <- switch to 'special'
-run-on-both parent stopped
-run-on-both special started
-run-only-on-special started
-run-only-on-special stopped  # <- switch to 'parent'
-run-on-both special stopped
-run-on-both parent started
-run-only-on-parent started
-```
-
-## Full example [¶](https://nobe4.fr/posts/nixos-specialisations/#full-example)
-
-Here’s the complete example used above:
-
-```nix
-{ config, lib, ... }:
-let
-  runOnlyOn = name: {
-    wantedBy = [ "run-on-both.service" ];
-    after = [ "run-on-both.service" ];
-
-    script = ''
-      echo "run-only-on-${name} started" >> /run/specialisation-test/events
-      echo "run-only-on-${name} started" >> /var/lib/specialisation-test/history
-    '';
-
-    preStop = ''
-      echo "run-only-on-${name} stopped" >> /run/specialisation-test/events
-      echo "run-only-on-${name} stopped" >> /var/lib/specialisation-test/history
-    '';
-
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-    };
-  };
-in
-{
-  environment.etc."run-on-both.conf".text = "parent\n";
-
-  systemd.services.run-on-both = {
-    restartIfChanged = true;
-    restartTriggers = [
-      config.environment.etc."run-on-both.conf".source
-    ];
-
-    script = ''
-      read -r mode < /etc/run-on-both.conf
-      echo "$mode" > "$RUNTIME_DIRECTORY/mode"
-      echo "run-on-both $mode started" >> "$RUNTIME_DIRECTORY/events"
-      echo "run-on-both $mode started" >> "$STATE_DIRECTORY/history"
-    '';
-
-    preStop = ''
-      read -r mode < "$RUNTIME_DIRECTORY/mode"
-      echo "run-on-both $mode stopped" >> "$RUNTIME_DIRECTORY/events"
-      echo "run-on-both $mode stopped" >> "$STATE_DIRECTORY/history"
-    '';
-
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      RuntimeDirectory = "specialisation-test";
-      StateDirectory = "specialisation-test";
-    };
-  };
-
-  systemd.services.run-only-on-parent = (runOnlyOn "parent") // {
-    enable = !config.isSpecialisation;
-  };
-
-  specialisation.special.configuration = {
-    environment.etc."run-on-both.conf".text = lib.mkForce "special\n";
-
-    systemd.services.run-only-on-special = runOnlyOn "special";
-  };
-}
-```
-
-## Applying this to the VPN [¶](https://nobe4.fr/posts/nixos-specialisations/#applying-this-to-the-vpn)
-
-My [real configuration](https://github.com/nobe4/dotfiles/commit/b5c05bba2899d3f25d1e7f18242ab8d8c6aacaff) already enables Mullvad. The `locked` specialisation now
-imports a [lockdown module](https://github.com/nobe4/dotfiles/blob/b5c05bba2899d3f25d1e7f18242ab8d8c6aacaff/nixos/packages/network/mullvad/lockdown.nix):
-
-```nix
-specialisation.locked.configuration = {
-  imports = [ ./mullvad/lockdown.nix ];
-};
-```
-
-This module changes the Mullvad settings to enable automatic connection and
-lockdown mode, and enables early boot blocking. The [shared Mullvad service](https://github.com/nobe4/dotfiles/blob/b5c05bba2899d3f25d1e7f18242ab8d8c6aacaff/nixos/packages/network/mullvad/default.nix)
-already has a restart trigger for its settings file, just like `run-on-both`.
-
-For me, the useful part is keeping everything declared in Nix. I still rebuild
-when I change configuration, but choosing between the available modes is much
-faster just a command away.
+Ultimately, I think the WebGPU backend serves no-one by staying unmerged for
+another year. It’s not invasive regarding the compiler as a whole, and its
+foundations are robust enough that I don’t mind pushing it out into the world.
+We’ll fix its problems as they crop up, and then we can see about actually
+building something nice on top of it.
