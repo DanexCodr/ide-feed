@@ -1,272 +1,362 @@
-These days, nearly everyone has automated tests running in ci. It’s also
-popular to attempt to measure the effectiveness of the test suite, by seeing how
-well it covers the code under test. A low number for the measured *test
-coverage* means there is business logic that isn’t exercised by tests.
+The other day I was scraping the National Weather Service API so that I could have emergency weather alerts on the e-ink dashboard on my wall, you know, as you do.
 
-When people measure test coverage, they nearly always measure *statement
-coverage* or the more exhaustive *branch coverage*. Would you be surprised if I
-told you both are wrong? There is only one type of test coverage that tells us
-about gaps in the test suite, and it’s called *mutation coverage*. It’s rarely used.
+But I got to thinking, how much additional load am I adding to this free service?
+Not a lot of course, but why do I have to poll anyway?
 
-To compute the mutation coverage for a test suite, we generate large numbers of
-copies of the code under test. In each copy, we deliberately inject a small bug
-in the program logic. Here are examples of bugs we can create1<sup>1</sup> This is a very
-small list of examples. Others have made longer lists, plus you can retrieve
-more bugs from your git logs. Find small commits that fix bugs, and then use the
-reverse of that commit as a bug-producing tweak.:
+I hate polling.
+It is just so wasteful in the majority of cases.
+I cringe when I think of the billions upon billions of things that are polling some system, only because there is no convenient way to get a push.
 
-- Change an operator for a related one, such as turning a + into a -, or a < into a >.
-- Delete a method call.
-- Change a plain = assignment to an incrementing += assignment, or an incrementing += into a multiplying *=.
-- Replace a constant with another, e.g. turning 30 into 0, or the string "none" with "null".
-- Modify parts of regexes (such as quantification operators, like swapping * and +, or by switching one character class for another one, like \w into \d.)
-- Bypass a null check, or skip a check for the empty sequence.
-- Replace a variable reference with another variable.
-- Add code that modifies a value used in an expression. For example, if there’s a list reference, append an extra element to it, or reverse it.
-- Return an error early in one of the branches of a function.
+The only polling I can get behind is when NICs automatically transition from events to polling in high frames-per-second situations.
+This is what Linux’s [NAPI](https://docs.kernel.org/networking/napi.html) does.
+When the first interrupt under load masks further interrupts, the driver starts polling the receive ring in batches.
+This *reduces* load, but only because in heavy traffic we know there will always be work to do.
+Otherwise it falls back to interrupt mode.
 
-These injected bugs are called *mutations*, and the copy of the code with a
-deliberately injected bug is called a *mutant*. Once we have produced a mutant,
-we run the full test suite for it, and if the tests still pass, the mutant is
-known to have *survived*. A surviving mutant points to a gap in the tests,
-because we know there was a bug in the code (we just inserted it), and the tests
-still all passed.2<sup>2</sup> There’s a small imprecision here, because a mutation isn’t
-guaranteed to introduce a bug. Some mutations preserve the behaviour of the
-program (e.g. because they add an operation that is idempotent with one that was
-already there), and those mutations aren’t bugs. This means it’s probably
-unrealistic to aim for 100 % mutation coverage, but every real codebase I’ve
-tried mutation testing on has had less than something like 40 % mutation
-coverage, so there’s plenty of room for improvement.
+Other than that case, most polling is just wasteful and sucks.
 
-Mutation coverage answers the question “how often does our test suite actually
-detect bugs?” I think it’s fairly obvious that mutation coverage is *the*
-criterion that matters for test coverage.
+I really like my friend Joey’s solution to “getting rid of all the pollers”: [`vwatch`](https://github.com/jolynch/vwatch).
+`vwatch` can sit in front of any versioned artifact (anything with an ETag, hash, or version: a Docker registry, S3, a versioned API) and centralize the notifications (or polling) in one place, so all the clients can do a normal blocking HTTP connection instead of polling.
 
-As a concrete example for this article, I want to use [one of my favourite
-scripts of all time](https://c2.com/doc/expense/), written many years ago by Ward Cunningham. It takes a
-receipt of costs and expenses made by a group of friends, and works out who is
-owed how much, by whom, so that contributions are evened out. In less than 15
-lines of awk, it parses and produces a text file format that serves as both
-data storage and convenient user interface.3<sup>3</sup> This article could have used
-anything else as an example, but I really want to show off this script. It’s
-exactly what we should strive toward when we make software. This is what great
-product decign is: do only what is needed, in a way that lets you get away with
-as little code as posible.
+It takes the load off your main app by allowing you to infinitely scale the number of watchers.
 
-We’ll pretend someone named Keith has made a copy of this script to handle
-expenses incurred during a conference he visited with some colleagues. Because
-he’s a conscientious person, he took the time to add a few automated tests to
-it. To ensure no gaps in the testing, he measured *branch coverage*, which is
-more exhaustive than the more commonly used statement coverage.
+Why can’t every National Weather Service API customer just keep an open connection and get a push/interrupt when there is bad weather?
 
-Here are the test cases Keith came up with.
+Of course this is a hard problem.
+Keeping connections open is expensive.
+State is bad, blah blah blah.
 
-- Case 1: `SUM` adds preceding lines. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 1 apples │ 1.00 apples 2 pears │ 2.00 pears SUM │ 3.00
-- Case 2: Multiplication and division works. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 10 * 3 │ 10.00 * 3 9 / 3 │ 9.00 / 3 SUM │ 33.00
-- Case 3: The `CR` and `DB` operations negate the amount. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 70 salary │ 70.00 salary 29 CR rent │ 29.00 CR rent 22 DB food │ 22.00 DB food SUM │ 14.00
-- Case 4: Variables store sums and can be recalled. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 5 coffee │ 5.00 coffee COFFEE │ 5.00 │ 7 tea │ 7.00 tea COFFEE │ 5.00
+But actually, how hard would it be to hold, say, 1 BILLION connections open in 2026?
 
-With these test cases, Keith gets 100 % branch coverage, which implies he also
-has 100 % statement coverage, and since all tests pass, he assumes he
-successfully copied the script.
+## Background: The C10k, C1M, and C10M Problems
 
-Unfortunately, once he tries using the script, he ends up with wildly incorrect
-numbers. That means his test suite has gaps and lets through invalid behaviour,
-despite the complete branch coverage. Mutation testing will reveal where the
-gaps are.
+#### C10k
 
-Some languages have tools that support a high level of automation for mutation
-testing:
+In 1999, Dan Kegel wrote [The C10k problem](http://www.kegel.com/c10k.html), asking how a web server could handle ten thousand clients at once.
+This was very hard at the time because of the traditional design of having one thread/process per connection.
+The answer turned out to be non-blocking sockets and event notification APIs like epoll on Linux and kqueue on BSD.
+These days [Wikipedia](https://en.wikipedia.org/wiki/C10k_problem) describes it as “long solved”.
 
-- If we were working on a C# project, for example, we would be able to use Stryker.net.
-- For both Java and C there are tools that apply mutations to the underlying jvm bytecode and llvm intermediate representation, respectively.
-- There are some tree-sitter based tools as well, but they still need candidate mutations to be configured for each language.
+#### C1M
 
-I can’t find any ready-made solution for mutation testing in awk, which fits
-into a more general pattern: good tooling for mutation testing is rare.
+The next milestone was a million connections on one server (C1M).
+In 2012, WhatsApp wrote that they could [push a single box to over 2 million TCP connections](https://blog.whatsapp.com/1-million-is-so-2011), using Erlang on FreeBSD.
+In 2015, the Phoenix team got [2 million websocket connections](https://phoenixframework.org/blog/the-road-to-2-million-websocket-connections) on one server.
+By now C1M is common enough that projects ship configs for it, like [Pushpin’s](https://github.com/fanout/pushpin-c1m).
 
-We can, of course, generate mutations by hand. With the right interface, it
-wouldn’t even be that tedious.4<sup>4</sup> I’m picturing a hotkey in our editor that
-saves the current edit in a file as a mutant patch, and then restores the
-original file again so we can create the next mutant right away. We could easily
-create hundreds of mutants in a few minutes this way. Even with human-generated
-mutants, it’s possible the bottleneck is still running the test suite. I get
-tempted to create an Emacs minor mode that enqueues mutation patches in the
-background, and collects statistics that get refreshed into a grep buffer for
-surviving mutants … but that’s a project I can’t take the time for right now.
-But we could also have a language model generate the mutations for us. It might
-not do it as well as a human would, but the task is simple enough that even
-cheaper models are unlikely to mess it up too bad.
+#### C10M
 
-One of the benefits of creating mutants by hand – or generating them with
-language models – is that mutations can be made across languages in a single
-project. We can inject bugs into templates, browser frontend code, backend
-logic, model definitions, database queries, infrastructure configuration, etc.
-all through the same mechanism. We can cover the entire technology stack at
-once!
+After that came C10M.
+In 2013, Robert Graham argued that [the kernel is the problem, not the solution](https://highscalability.com/the-secret-to-10-million-concurrent-connections-the-kernel-i/), and that getting to 10 million means moving the network stack out of the kernel.
+MigratoryData [reported 10 million concurrent connections](https://migratorydata.com/blog/migratorydata-solved-the-c10m-problem/) on a single commodity server, with the Linux kernel using about 32 GB of memory just to hold the sockets open.
 
-When I do this with language models, I supply instructions that tell the
-language model to
+I couldn’t find anyone who has tried a billion.
 
-1. Not read the tests, to reduce bias and prevent it from trying to be too clever. Mutation testing works even if the mutations are kind of dumb.
-2. Come up with N simple ways to edit the code that makes it wrong. I provide some examples of what that might be.5<sup>5</sup> I also ask for emphasis on mutations that seem like plausible mistakes. When the tests are fast to run, I think it’s better to get a larger set of dumb mutations, but when the tests are slow, higher quality mutations might be an edge. I don’t know. Someone should run the evals.
-3. Give each mutant a name based on the desired behaviour it breaks. This isn’t an important part of the process, but it’s a trick to make identification and triage easier later.
-4. Write each mutant as a patch against the current code, and store it in a temporary directory.
-5. Run a script called mutants.sh with the temporary directory and the command that runs the tests. The mutants.sh script loops through all mutant patches, and for each it applies it, runs the tests, checks for failure, then reverts the patch, and moves on to the next patch.
+So here I am solving C1B on the cheap with my laptop?
 
-In the end we get a list of which mutants survived, i.e. which parts of the
-program logic were not covered by tests. Then we can get to work on adding test
-cases, or modifying existing test cases, to make sure those parts of the program
-logic are exercised too.6<sup>6</sup> A better-performing language model can also be used
-to help figure out why there are gaps, and propose changes to the test suite to
-close those gaps. This works reasonably well because the feedback and proofs are
-all mechanical; there is a specific command we can run to know whether we’ve
-closed all gaps. This works because mutant coverage is a metric that’s difficult
-to [Goodhart](https://en.wikipedia.org/wiki/Goodhart%27s_law). (No metric is immune, but the easiest way to fix mutant coverage
-problems is typically to do the right thing.)
+## Constraints
 
-Keith learns about mutation testing, and decides to try it to find out where the
-bug in his copy of the script hides. He thinks of 21 mutants, of which seven
-survive. This means he measures a mutation coverage of 67 %. Despite the
-complete branch coverage of his test suite, the amount of program logic covered
-by tests is only around 2/3.
+Every good problem space has constraints.
+Here are mine:
 
-The following list shows the mutants that survive, i.e. the bugs that make it
-through his test suite. Note that there’s some overlap between them; I
-intentionally chose low-quality mutations for this article to illustrate that
-mutation coverage works even when you don’t spend a lot of effort on generating
-mutants. It’s a very powerful technique.
+- Must literally run on my laptop
+- 16 GB of RAM
+- 1 GbE NIC
+- Real, open TCP/IP connections
+- Real HTTP server that can push[1](https://kyle.cascade.family/posts/solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/#fn:1)
+- Pretend I don’t have Comcast
+- Must scale to 1 billion connections
+- IPv4 only[2](https://kyle.cascade.family/posts/solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/#fn:2)
 
-- Removing the starting anchor in the regex, i.e. deleting the leading ^ on the first line of the script.
-- Removing the ending anchor in the regex, i.e. deleting the trailing $ on the first line of the script.
-- Misspelling SUM in the special case condition, e.g. changing "SUM" to "TOTAL" in the second line of the script.
-- Forgetting to zero the implicit sum when a variable is defined, i.e. removing the fifth line of the script.
-- Changing != 0 to > 0 on the 12th line of the script.
-- Removing the clause that resets the sum on a blank line, i.e. deleting the 20th line of the script.
-- Changing NF == 0 to NF == 1 on the 20th line of the script.
+## Memory Math
 
-Keith looks at these bugs, a little surprised that his tests let them through
-despite the complete branch coverage, and adds a few more test cases.
+To get to 1 billion TCP connections on a single laptop, you’re going to have to bypass the kernel (“obviously”).
 
-- Case 5: definitions reset the running total. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 5 coffee │ 5.00 coffee COFFEE │ 5.00 3 tea │ 3.00 tea SUM │ 8.00
-- Case 6: blank lines reset the running total. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 5 coffee │ 5.00 coffee COFFEE │ 5.00 │ 3 tea │ 3.00 tea SUM │ 3.00
-- Case 7: single-number lines do not reset the running total. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 5 coffee │ 5.00 coffee COFFEE │ 5.00 4 │ 4.00 SUM │ 9.00
-- Case 8: the `SUM` variable is computed freshly in each reference. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 1 │ 1.00 SUM │ 1.00 2 │ 2.00 SUM │ 3.00
-- Case 9: negative totals are formatted with two decimals. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 30 CR rent │ 30.00 CR rent SUM │ -30.00
-- Case 10: values with currency suffixes are numbers. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 12USD │ 12.00 SUM │ 12.00
-- Case 11: variable names must be space delimited. ╭──────────────┬─────────────────────╮ │ INPUT │ EXPECTED OUTPUT │ ╰──────────────┼─────────────────────╯ 5 cookies │ 5.00 cookies FOOD: │ FOOD: SUM │ 5.00
+That’s the easy part.
+The hard part is doing your own TCP/IP in such a way that it can handle all these connections with my constraints.
 
-When Keith runs the expanded test suite, it immediately detects the bug in his
-script. Test case 6 fails, because it prints the final sum as `8.00` instead of
-the expected `3.00`. This is the information Keith needs to find and fix the
-typo in his copy of the script:
+Let’s look at some napkin math first to see what we’re up against.
+
+I opened 50,000 idle TCP connections on my laptop (Linux kernel 6.8) and checked how much kernel memory each one costs.
+It’s about 4 KB per connection on the server side.
+At that rate 1 billion connections needs about **4 TB of RAM**, which is 250x what my laptop has!
+
+### Where Does the Memory Go?
+
+Here’s the kernel memory for one idle server-side connection:
+
+| What | Bytes |
+| --- | --- |
+| TCP socket (`struct tcp_sock`) | 2,368 |
+| Socket inode | 832 |
+| Open file (`struct file`) | 256 |
+| dentry | 192 |
+| epoll entry | 128 |
+| **Total** | **~4,000** |
+
+That’s for a connection with no data waiting yet.
+As soon as data arrives, the kernel allocates buffers on top of this, at least a few KB more.
+
+### Our Budget
+
+16 GB divided by 1 billion connections is 16 bytes per connection 🫠.
+
+The absolute bare minimum TCP needs to remember per-connection is already most of that budget:
+
+| What | Bytes | Bits |
+| --- | --- | --- |
+| Client IPv4 address | 4 | 32 |
+| Client port | 2 | 16 |
+| Our sequence number | 4 | 32 |
+| Their sequence number | 4 | 32 |
+| **Total** | **14** | **112** |
+
+That leaves … 2 whole bytes for everything else!
+
+TCP experts are getting antsy here.
+What about timers?
+What about the window scaling?
+What about TCP options?
+
+I promise we don’t need any of that stuff where we are going.
+See later in the post where I explain how we can get away without that stuff.
+
+### Squeezing the Address
+
+The address is where the savings are.
+An IP and port is 48 bits, but the table holding a billion of them doesn’t need to store all 48.
+
+We are going to use one mega hash table.
+Imagine if that hash table had two big buckets.
+Just put all the IPs that start with `0` in the first bucket, and `1` in the second bucket.
+Now you don’t need to store the leading bit at all, because we can extract that information from which bucket it is in!
+
+Just keep doing that trick with more buckets!
+
+There is a slight problem in that IP addresses are “clumpy”.
+It would be sympathetic to the hash table if they were all incoming random bits…
+
+We can do that actually.
+The trick is to scramble the address with a [reversible, keyed shuffle](https://github.com/solarkennedy/c1bhttpd/blob/main/src/perm.rs) and use the top bits of the result to pick a bucket.
+Now the bucket’s position already tells you most of the address, and each record only stores what’s left over.
+
+Follow one address through it.
+Say `203.0.113.42:51201` connects:
+
+| Step | Our example |
+| --- | --- |
+| A connection arrives | `203.0.113.42 : 51201` |
+| Pack the IP and port into 48 bits | `11001011 00000000 01110001 00101010` + `11001000 00000001` |
+| Scramble with a keyed, reversible shuffle | `10110100101101001011010010` `1101001010010110100101` |
+| Top 26 bits pick the bucket | bucket **#47,370,962** (which we don’t need to bother storing) |
+| Low 22 bits are the remainder | `1101001010010110100101` = **3,450,277** (*this we store*) |
+| +1 bit: which of two candidate buckets<sup>[3](https://kyle.cascade.family/posts/solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/#fn:3)</sup> | tag **0** or **1** |
+| **Written to memory** | **23 bits**: the 22-bit remainder plus the 1-bit tag |
+
+The top 26 bits never hit memory.
+They’re implied by *which* bucket the record sits in: position is free storage.
+To find the connection again, the bucket’s position hands back those top 26 bits, the record hands back the low 22, you glue them into the scrambled 48 bits and run the shuffle backwards to recover `203.0.113.42:51201` exactly.
+
+### Solving A Real Problem
+
+I didn’t want just a “hello world” webserver.
+I wanted to [build something](https://github.com/solarkennedy/c1bhttpd) that actually could serve NWS notifications to 1 BILLION clients.
+
+That forced me to solve a real problem, and make room for counties, subscriptions, and actual alerts.
+
+Here is what the API looks like.
+
+A client subscribes to a county by opening one plain HTTP connection and leaving it open:
+
+```bash
+curl -N http://10.4.0.2/alerts/OKC109
+```
+
+`OKC109` is the NWS code for Oklahoma County: two letters for the state, a `C`, then the county’s three-digit FIPS code.
+The server answers with an event stream and waits:
 
 ```
---- a/skitrip.awk
-+++ b/skitrip.awk
-@@ -19,5 +19,5 @@ $2 == "/"     {$1 /= $3}
-$2 == "DB"    {$1 = -$1}
-$2 == "CR"    {$1 = -$1}
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-store
 
--NF == 0      {sum == 0}    # Implicit Summation
-+NF == 0      {sum = 0}     # Implicit Summation
-              {sum += $1}
+: subscribed
 ```
 
-With this, his script is a correct copy and works.
+When a warning lands for that county, every connection subscribed to it gets the same push:
 
-It is worth pointing out that this specific typo wasn’t one of the mutations he
-came up with. None of his mutations touched the buggy statement, but that’s also
-not necessary for mutation testing to work. Mutation testing reveals *where*
-bugs can still hide, regardless of *what* the specific bugs are. The test cases
-induced by mutation testing will reveal lots of different bugs that can hide in
-the same place as the surviving mutant.
+```
+event: alert
+data: Tornado Warning until 6:15 PM
+```
 
-# [Start mutation testing today](https://entropicthoughts.com/killed-any-mutants-recently#start-mutation-testing-today)
+### The NWS Record
 
-I think most people agree this is such an obvious way to measure test coverage.
-We ask literally the one question that matters: *how many bugs are detected by
-our test suite?* This is the same idea as the red phase in the tdd mantra of
-*red–green–refactor*: if we haven’t seen the tests fail for an incorrect
-implementation, how can we have any faith in their discriminatory
-power?7<sup>7</sup> With the data we get out of the mutation test, we can also grade the
-effectiveness of individual test cases in our test suite. Maybe some of them
-aren’t pulling their weight in killing mutants, and we could remove them without
-losing any power. When that allows us to remove expensive and/or slow test
-cases, that’s really nice.
+Here is everything the server remembers about one idle connection:
 
-Yet! I have never seen mutation testing used in the wild. Not once. I was
-introduced to it in university, and I, naïve at the time, assumed everyone used
-it. Then I got out into the workforce and realised people in the industry
-haven’t even *heard* of it.
+| What | Bits |
+| --- | --- |
+| Client address (in our special packed form) | 23 |
+| Our sequence number | 32 |
+| Their sequence number | 32 |
+| County subscribed to | 12 |
+| Age (missed keepalives) | 2 |
+| **Total** | **101** |
 
-At first I thought cost was the reason it’s unpopular. Both generating mutants
-(if done by a human), and running the test suite for each of them (if the tests
-are expensive and/or slow) can seem prohibitive. But on closer inspection, that
-can’t be the reason. With the right interface, it’s very cheap even for a human
-to generate a bunch of mutants. And while yes, running the full test suite is
-often expensive, mutation testing doesn’t require thousands of mutants to be
-useful.
+That’s 12.6 bytes.
+Records sit ten to a [128-byte bucket](https://github.com/solarkennedy/c1bhttpd/blob/main/src/table.rs), so 12.8 bytes per slot.
+In the real run, with buckets not quite full, it came to 13.4 bytes per connection.
 
-Even if we can only afford to test one mutant per day, that’s *still* giving us
-data we wouldn’t have otherwise. Remember, before we test our first mutant, we
-have *no* information on how well our test suite actually detects bugs. That
-first mutant is the *first time we get any information on the quality of our
-test suite!* In terms of value of information, it doesn’t get much better than that.
+But I can hear you already.
 
-And once we have tested one mutant, maybe we can upgrade to testing a new mutant
-once a day. When we have done that for a while, we can measure the cost of
-testing a mutant, pretend there’s a standard cost of not detecting a bug in the
-code, and together with our current mutation coverage, we get a specific figure
-for how many mutants it is economically defensible to test per day.
+There is a lot of other “stuff” you need in memory to serve a web request over TCP/IP.
 
-There’s really no reason to wait. Start mutation testing today. See where it
-takes you.
+What about…
 
-This is a very
-small list of examples. Others have made longer lists, plus you can retrieve
-more bugs from your git logs. Find small commits that fix bugs, and then use the
-reverse of that commit as a bug-producing tweak.
+#### SYN, ACK, TCP Windows, etc?
 
-There’s a small imprecision here, because a mutation isn’t
-guaranteed to introduce a bug. Some mutations preserve the behaviour of the
-program (e.g. because they add an operation that is idempotent with one that was
-already there), and those mutations aren’t bugs. This means it’s probably
-unrealistic to aim for 100 % mutation coverage, but every real codebase I’ve
-tried mutation testing on has had less than something like 40 % mutation
-coverage, so there’s plenty of room for improvement.
+There is NO handshake state!
+Every connection starts with a [SYN cookie](https://en.wikipedia.org/wiki/SYN_cookies).
+More on this trick [below](https://kyle.cascade.family/posts/solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/#an-ode-to-syn-cookies).
 
-This article could have used
-anything else as an example, but I really want to show off this script. It’s
-exactly what we should strive toward when we make software. This is what great
-product decign is: do only what is needed, in a way that lets you get away with
-as little code as posible.
+#### TCP Timers?
 
-I’m picturing a hotkey in our editor that
-saves the current edit in a file as a mutant patch, and then restores the
-original file again so we can create the next mutant right away. We could easily
-create hundreds of mutants in a few minutes this way. Even with human-generated
-mutants, it’s possible the bottleneck is still running the test suite. I get
-tempted to create an Emacs minor mode that enqueues mutation patches in the
-background, and collects statistics that get refreshed into a grep buffer for
-surviving mutants … but that’s a project I can’t take the time for right now.
+There are no per-connection timers.
+Instead, a background sweep walks the table and a record’s position decides when it gets a TCP keepalive.
 
-I also ask for emphasis on mutations
-that seem like plausible mistakes. When the tests are fast to run, I think
-it’s better to get a larger set of dumb mutations, but when the tests are
-slow, higher quality mutations might be an edge. I don’t know. Someone should
-run the evals.
+#### Regular old buffers for packet data?
 
-A better-performing language model can also be used
-to help figure out why there are gaps, and propose changes to the test suite to
-close those gaps. This works reasonably well because the feedback and proofs are
-all mechanical; there is a specific command we can run to know whether we’ve
-closed all gaps. This works because mutant coverage is a metric that’s difficult
-to [Goodhart](https://en.wikipedia.org/wiki/Goodhart%27s_law). (No metric is immune, but the easiest way to fix mutant coverage
-problems is typically to do the right thing.)
+We don’t need any per-connection buffers, because every message fits in one 536-byte packet.
 
-With the data we get out of the mutation test, we can also grade the
-effectiveness of individual test cases in our test suite. Maybe some of them
-aren’t pulling their weight in killing mutants, and we could remove them without
-losing any power. When that allows us to remove expensive and/or slow test
-cases, that’s really nice.
+#### TLS, keys, etc
+
+Sorry, no TLS.
+The keys alone would be several times the size of the whole record.
+Just HTTP for this one.
+
+### The Network Budget
+
+Let’s talk about the gigabit NIC constraint.
+
+Could a gigabit NIC actually pull this off?
+Could it really handle 1 billion connections?
+
+1 Gbit/s divided by 1 billion connections is 1 bit per second per connection in each direction.
+
+| What | Bytes on the wire | @ 1 billion connections |
+| --- | --- | --- |
+| One keepalive | 84 out, 84 in | every 30 minutes uses 37% of the link |
+| One 400-byte NWS alert | 474 out, 84 in | about 166,000 alerts per second with what’s left |
+| One new established connection | 285 out, 370 in | filling the table takes about 50 minutes |
+
+So an alert to a county with a million subscribers takes about 6 seconds.
+An alert to all billion subscribers takes over an hour and a half.
+
+But generally, yes!
+
+A gigabit NIC can do it.
+
+## Implementation
+
+### An Ode to SYN Cookies
+
+I remember the first time I encountered SYN cookies, when I saw a mysterious `dmesg` line that read like this:
+
+```
+TCP: possible SYN flooding on port 80. Sending cookies.  Check SNMP counters.
+```
+
+I remember looking it up and it being a little bit over my head at the time.
+I had no idea about the mechanics of TCP/IP when I first got into computers.
+
+I encountered it again later in my career when I was copy-pasting from some generic server-hardening guide.
+
+It was only later, when I was taking my CCNA class at my local community college, that I *really* learned what the heck it was doing.
+
+It’s cool that now, for this project, I have to reimplement it, because we’re bypassing the kernel.
+And we need SYN cookies, because without them we would not have enough RAM to store all of the TCP/IP state to track everything.
+
+A normal TCP server has to remember the incoming client’s sequence number, the options it saw, and the fact that this half-open connection exists at all.
+It has to hold that state through the round trip until the client’s `ACK` comes back.
+
+Wouldn’t it be cool if we didn’t need to store *anything* for this?
+
+This is what SYN cookies do.
+
+Instead of storing anything when the `SYN` arrives, we encode everything we need into the [one number the client is obligated to echo back](https://github.com/solarkennedy/c1bhttpd/blob/main/src/tcp.rs): our initial sequence number.
+
+The technical details of how SYN cookies are encoded are beyond the scope of this blog post, please read the [Wikipedia article](https://en.wikipedia.org/wiki/SYN_cookies) for details.
+
+## Results
+
+### Hitting One Billion (Simulated)
+
+Without asking a billion iPhones to query my API, I could simulate on localhost first.
+Here is how it went:
+
+| What | Result |
+| --- | --- |
+| Connections held | 1,000,000,000 |
+| Connections lost | 0 |
+| Memory used | 12.51 GiB |
+| Bytes per connection | 13.4 |
+| Time to fill | 62 minutes |
+| Connections per second | about 264,000 |
+| Random lookup | 482 ns |
+| Alert to one county (312,500 subscribers) | 9.7 seconds |
+
+[![Grafana graphs of the run: open TCP connections climbing in a straight line to 1 billion over about an hour and then holding flat, and server memory rising in doubling steps to 12.5 GiB](https://kyle.cascade.family/uploads/2026-11-28-solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/grafana-one-billion-connections.thumb.png)](https://kyle.cascade.family/uploads/2026-11-28-solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/grafana-one-billion-connections.png)
+
+The system was working.
+Next, using a real gigabit link.
+
+### Hitting One Billion Over a Real Gigabit Link
+
+For real packets, I had to run a load generator on a second machine.
+It was kinda slow.
+I just couldn’t generate enough packets per second on a single load generator to really exercise the line rate.
+
+The server uses a [raw socket](https://github.com/solarkennedy/c1bhttpd/blob/main/src/packet.rs) here, not a proper kernel bypass.
+And the server is single-threaded.
+
+That is ok, the important part is how well it can handle lots of connections, it doesn’t matter too much to me how fast I can generate those connections at my house.
+
+| What | Result |
+| --- | --- |
+| Clients that tried to connect | 1,020,000,000 |
+| Connected | 1,018,637,006 (99.87%) |
+| Time to pass one billion | 3 hours, 5 minutes |
+| New connections per second | 90,000 |
+| Server memory | 12.54 GiB |
+| Still connected 17 hours later | 1,018,566,801 |
+| Keepalives sent in those 17 hours | 2.09 billion |
+| Connections dropped by mistake | 70,205 (0.007%) |
+| Alert to one county (1,018,540 subscribers) | all delivered |
+
+[![Grafana graphs of the networked run: open TCP connections climbing to just over 1 billion in three hours and then holding flat for 17 hours, packets per second on the wire, and keepalives per second rising and falling in waves](https://kyle.cascade.family/uploads/2026-11-28-solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/grafana-one-billion-over-gigabit.thumb.png)](https://kyle.cascade.family/uploads/2026-11-28-solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/grafana-one-billion-over-gigabit.png)
+
+I didn’t create 1 billion IP addresses to run this benchmark.
+Instead my load generator spoofs IPs, but makes sure the destination MAC address is my laptop, so they don’t accidentally go out to the internet.
+
+The clients here are kinda stubs, it isn’t exercising the kernel’s TCP stack, just like the server doesn’t!
+
+While ramping up, the link was only about 20% full.
+My home lab just isn’t a [home datacenter yet](https://www.reddit.com/r/HomeDataCenter/).
+
+## Conclusion
+
+The source code is [here](https://github.com/solarkennedy/c1bhttpd/).
+
+Obviously it is not some production-grade TCP stack, but it really does scale to a billion.
+
+Some future work here is to explore [XDP](https://en.wikipedia.org/wiki/Express_Data_Path) and other [kernel bypass](https://www.dpdk.org/) techniques instead of my simple [TUN](https://en.wikipedia.org/wiki/TUN/TAP)-based thing.
+
+[SSL](https://en.wikipedia.org/wiki/Transport_Layer_Security) would also be cool, but I would run out of CPU for sure.
+And there is no way I could do 1 billion in 16 GB of RAM with the encryption overhead.
+
+I don’t really know if this thing is applicable in the real world.
+Things like [Pushpin](https://github.com/fastly/pushpin) are kinda the only real world example that I found that is like this.
+
+1. It uses [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events). [↩︎](https://kyle.cascade.family/posts/solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/#fnref:1)
+2. Don’t get me wrong, I’m an IPv6 true believer, but for this experiment I stuck with single stack IPv4 for simplicity and RAM usage. [↩︎](https://kyle.cascade.family/posts/solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/#fnref:2)
+3. This is [cuckoo hashing](https://en.wikipedia.org/wiki/Cuckoo_hashing). [↩︎](https://kyle.cascade.family/posts/solving-the-1-billion-concurrent-connections-c1b-problem-on-my-laptop/#fnref:3)

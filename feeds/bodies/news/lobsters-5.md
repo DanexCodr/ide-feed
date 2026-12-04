@@ -1,322 +1,65 @@
-As I reinstalled one of my machines, I decided I would use it for dev work and
-media management. Those two *roles* have slightly different expectations in
-terms of available tools, services, settings, etc.
+As a software developer, I’m forced to use the terminal for a large portion of my daily work. As a result, I’ve become frighteningly good at typing arcane commands into a black box on my screen. But despite my comfort with the terminal, I’ve always found command line apps to be inferior to their GUI counterparts on every axis besides composability. In fact, I take every opportunity to replace my workhorse command line apps with GUI apps, even if I have to pay good money for the privilege.
 
-While looking for a solution that didn’t involve a dual boot, a different user,
-or a full `nixos-rebuild`, I stumbled upon [specialisations](https://wiki.nixos.org/wiki/Specialisation).
+There is much to complain about when it comes to the modern command line, but this post is about my biggest beef with the ecosystem: in the year 2026, when you can rent superhuman intelligence for $20/month, terminal emulators *still* don’t support complex scripts.
 
-In this post, I’ll use local VPN configuration to show how specialisations
-work.
+That means you can’t type Hindustani, Nepali, Persian, or Thai into your terminal. Urdu? Also no. Bengali? Kannada? Tamil? Nope, nope, and nope. In fact, you can’t type *any* Indic or RTL script into your terminal without potentially breaking your whole session. Forget typing, sometimes you can’t even *view* complex scripts in the terminal without breaking your whole session.
 
-## Goal [¶](https://nobe4.fr/posts/nixos-specialisations/#goal)
+This might not seem like a big deal if you only interact with computers in English, but some of us feel Very Big Feelings when the limitations of technology force us to abandon our languages and, as a result, our identities and cultures.
 
-I want to switch VPN configurations without editing my Nix config and
-deploying it every time. The machine stays mostly the same. Only a few settings
-and services change.
+In most cases, trying to display complex scripts in your terminal emulator will result in incorrectly rendered, unreadable text. Trying to type them will usually result in the emulator getting confused, losing track of the cursor position, printing broken Unicode characters that you can’t erase, getting into an unusable state, or simply crashing. Sometimes you can get out of trouble by resetting your session with a `Ctrl-L`, other times you have to give up and start afresh with a new session.
 
-Mullvad is configured [very simply](https://github.com/nobe4/dotfiles/blob/abf1df03d5e075afc39ba1c08b90ce8c7c28d47b/nixos/packages/network/mullvad/default.nix) with an optional [service](https://github.com/nobe4/dotfiles/blob/abf1df03d5e075afc39ba1c08b90ce8c7c28d47b/nixos/packages/network/mullvad/service.nix) for a more
-rigorous locking down of the network’s permissions:
+Here’s one of my favorite Hindustani verses, rendered in Devanagari:
 
-```nix
-# default.nix
-services.mullvad-vpn.enable = true;
-```
+Any modern browser or GUI toolkit will render this correctly. If yours does not, here’s a screenshot of what it should look like:
 
-```nix
-# service.nix
-imports = [ ./default.nix ];
+![rekhta-bood-o-bash](https://media.ankursethi.com/images/rekhta-bood-o-bash.width-1280.png)
 
-services.mullvad-vpn.enableEarlyBootBlocking = true;
-```
+Here’s how the macOS Terminal.app renders this:
 
-The goal would be to reuse the configuration as much as possible, and keep the
-diff minimal.
+![macos-terminal](https://media.ankursethi.com/images/macos-terminal.width-1280.png)
 
-## One system, several configurations [¶](https://nobe4.fr/posts/nixos-specialisations/#one-system-several-configurations)
+Here's iTerm, my terminal emulator of choice on my work computer:
 
-A specialisation is a block containing ordinary NixOS configuration. Its
-[`inheritParentConfig`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L63-L67) option defaults to `true`, so it
-inherits the **parent configuration**. Only the different values need to be
-declared.
+![iterm](https://media.ankursethi.com/images/iterm.width-1280.png)
 
-The variants are built alongside the parent configuration. They can appear in
-the boot menu, and they can be activated on the running machine, without
-rebuilding or rebooting.<sup>[1](https://nobe4.fr/posts/nixos-specialisations/#fn:1)</sup>
+Here’s Ptyxis, the default terminal on GNOME:
 
-With inheritance enabled, variants inherit the parent configuration, not each
-other. [Nested specialisations are ignored](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L74-L76).
+![ptyxis](https://media.ankursethi.com/images/ptyxis.width-1280.png)
 
-E.g.
+Here’s KDE’s Konsole:
 
-```
-parent
-├── special
-└── private <- doesn't inherit from 'special'
-```
+![konsole](https://media.ankursethi.com/images/konsole.width-1280.png)
 
-Let’s see a couple of things you could do with such a setup.
+Here’s the built-in VSCode terminal:
 
-## Updating a file [¶](https://nobe4.fr/posts/nixos-specialisations/#updating-a-file)
+![vscode](https://media.ankursethi.com/images/vscode.width-1280.png)
 
-Define the file in the parent configuration, then override its contents inside
-the specialisation:
+(Notice how the text editor component renders the verse correctly, but the terminal garbles it beyond comprehension.)
 
-```nix
-environment.etc."run-on-both.conf".text = "parent";
+And finally, here’s Ghostty:
 
-specialisation.special.configuration = {
-  environment.etc."run-on-both.conf".text = lib.mkForce "special";
-};
-```
+![ghostty](https://media.ankursethi.com/images/ghostty.width-1280.png)
 
-Both configurations manage the same `/etc/run-on-both.conf` file. Activating
-`special` changes its contents to `special`. Returning to the parent
-configuration changes them back to `parent`.
+In my testing, the only terminal emulator that makes a fair attempt at rendering Devanagari is [ConEmu](https://conemu.github.io) on Windows. I’m grateful to the author for at least attempting to support complex scripts, even if it doesn't always work perfectly.
 
-[`lib.mkForce`](https://nixos.org/manual/nixos/stable/#sec-option-definitions-setting-priorities) gives the specialisation’s value a higher priority than the
-value in the parent configuration, avoiding a conflict.
+![conemu](https://media.ankursethi.com/images/conemu.width-1280.png)
 
-## Restarting a service [¶](https://nobe4.fr/posts/nixos-specialisations/#restarting-a-service)
+(I had to create a whole new Windows 11 VM for this one screenshot. Please appreciate my dedication to this blog post. Also, apologies for the weird fuzzy screenshot. Windows VMs on ARM Macs are fiddly.)
 
-If a service reads a config file, it may need to restart when switching
-configurations.
+Of course, I understand the complex technical and social reasons why terminal emulators can’t (and probably won’t) support complex scripts like Devanagari anytime soon. Here’s Mitchell Hashimoto writing about his attempts to support [grapheme clustering in Ghostty](https://mitchellh.com/writing/grapheme-clusters-in-terminals) ([archive link](https://web.archive.org/web/20261025001936/https://mitchellh.com/writing/grapheme-clusters-in-terminals)):
 
-[`restartTriggers`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/lib/systemd-unit-options.nix#L315) links the file to the service. When its store path changes
-between configurations, [`restartIfChanged`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/lib/systemd-unit-options.nix#L548) allows NixOS to restart the
-service during activation. These options do not watch files for live changes.
+There’s a solution to this problem: [mode 2027](https://toppk.github.io/revenant/tdn/text/graphemes/). Hashimoto again:
 
-E.g.
+However, only three terminals appear to support this protocol: Ghostty, Contour, and Foot. Further, from what I understand, it’s not enough for terminals to support mode 2027, individual programs running inside those terminals must opt into the feature too. Additionally, enabling mode 2027 in Ghostty by setting [`grapheme-width-method`](https://ghostty.org/docs/config/reference#grapheme-width-method) to `unicode` does nothing to change how it handles Devanagari. Perhaps grapheme clustering is not the only feature terminal emulators must add in order to support complex scripts?
 
-```nix
-systemd.services.run-on-both = {
-  wantedBy = [ "multi-user.target" ];
-  restartIfChanged = true;
-  restartTriggers = [
-    config.environment.etc."run-on-both.conf".source
-  ];
-};
-```
+I’m sympathetic to the hurdles developers face when trying to support more languages and scripts in their terminal emulators, but that doesn’t make me any less upset about the state of things. And it most certainly doesn’t make it easier for me to `grep` for a Hindustani word in my notes directory.
 
-## Running a service in only the parent configuration [¶](https://nobe4.fr/posts/nixos-specialisations/#running-a-service-in-only-the-parent-configuration)
+In contrast to command line apps, GUI apps on all modern operating systems allow me to use the three scripts I read and write—Latin, Devanagari, and Gurmukhi—across the OS. I can use them in filenames, app names, input fields, even passwords and settings. Cross-platform GUI apps such as Obsidian allow me to take notes using whatever combinations of scripts my heart desires. Telegram, Signal, and WhatsApp let me text people using whichever language I care to throw at them. My browser allows me to read and write any language on the planet, including a few dead ones.
 
-Because the parent configuration is inherited, putting a service outside
-`specialisation.special.configuration` would not, by itself, make it exclusive
-to the parent configuration.
+Sure, command line apps are useful. Often they can be more powerful than GUI apps, especially when you use them in scripts or compose multiple CLI utilities together in a shell. They’re certainly easier and faster to build, for both humans and LLMs. In some cases, for some specific tasks, they’re the only game in town. But for me, whatever upsides they might have don’t quite make up for their inability to speak the languages that are dear to my heart.
 
-For this, one can use [`config.isSpecialisation`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L34-L39) and enable/disable a service.
-The services can run independently:
+For this reason, among many others, my terminal emulator will continue to remain a tool for doing basic work-related tasks that cannot be accomplished via the GUI.
 
-```nix
-systemd.services.run-only-on-parent = {
-  enable = !config.isSpecialisation;
-  # ...
-};
-
-specialisation.special.configuration = {
-  systemd.services.run-only-on-special = {
-    # ...
-  };
-};
-```
+I want to emphasize that my rejection of the command line is not a rejection of software that uses text as its primary interface. It’s not a rejection of keyboard-driven applications or UNIX-style composability, either. My rejection of command line software stems from the fact that the modern command line is still stuck emulating hardware from the 70s, even though we already have modern approaches to building powerful, composable text-driven user interfaces that support every language under the sun.
 
-## Identifying the configuration in Nix [¶](https://nobe4.fr/posts/nixos-specialisations/#identifying-the-configuration-in-nix)
-
-[`config.isSpecialisation`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L34-L39) tells a module whether the configuration being
-evaluated is a specialisation, but not which one. To get the name of the
-configuration being evaluated, one can [declare a custom option](https://nixos.org/manual/nixos/stable/#sec-option-declarations):
-
-```nix
-options.specialisationName = lib.mkOption {
-  type = lib.types.str;
-  default = "parent";
-};
-
-config.specialisation = {
-  special.configuration.specialisationName = "special";
-  private.configuration.specialisationName = "private";
-};
-```
-
-Other modules can read `config.specialisationName`.
-
-## Keeping data [¶](https://nobe4.fr/posts/nixos-specialisations/#keeping-data)
-
-To keep a service’s data across switches, use a persistent state directory. For
-files that should disappear when the service stops, use a runtime directory.
-
-A service can declare both:
-
-```nix
-serviceConfig = {
-  RuntimeDirectory = "specialisation-test"; # temporary
-  StateDirectory = "specialisation-test";   # permanent
-};
-```
-
-Systemd’s [directory options](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#RuntimeDirectory=) create them before
-`run-on-both` starts:
-
-- RuntimeDirectory creates /run/specialisation-test, available as $RUNTIME_DIRECTORY. By default, systemd removes it when the service stops.
-- StateDirectory creates /var/lib/specialisation-test, available as $STATE_DIRECTORY. It survives service stops and reboots.
-
-## Switching configurations [¶](https://nobe4.fr/posts/nixos-specialisations/#switching-configurations)
-
-To switch to a specialisation, run its corresponding
-[`switch-to-configuration`](https://nixos.org/manual/nixos/stable/#sec-switching-systems). Like `nixos-rebuild`, it accepts actions such as
-`test`, `switch`, and `boot`.
-
-```bash
-$ /nix/var/nix/profiles/system/specialisation/special/bin/switch-to-configuration test
-stopping the following units: run-on-both.service, run-only-on-parent.service
-# ...
-starting the following units: run-on-both.service
-the following new units were started: run-only-on-special.service
-```
-
-The active services and configuration now match `special`:
-
-```bash
-$ systemctl list-units 'run-on-both.service' 'run-only-on-*.service' --all --no-pager
-UNIT                        LOAD   ACTIVE SUB
-run-on-both.service         loaded active exited
-run-only-on-special.service loaded active exited
-
-$ cat /etc/run-on-both.conf
-special
-
-$ cat /run/specialisation-test/events
-run-on-both special started
-run-only-on-special started
-```
-
-## Returning to the parent configuration [¶](https://nobe4.fr/posts/nixos-specialisations/#returning-to-the-parent-configuration)
-
-Use the parent configuration’s activation script to switch back:
-
-```bash
-$ /nix/var/nix/profiles/system/bin/switch-to-configuration test
-stopping the following units: run-on-both.service, run-only-on-special.service
-# ...
-starting the following units: run-on-both.service
-the following new units were started: run-only-on-parent.service
-```
-
-The services and files return to the parent configuration:
-
-```bash
-$ systemctl list-units 'run-on-both.service' 'run-only-on-*.service' --all --no-pager
-  UNIT                        LOAD   ACTIVE SUB
-  run-on-both.service         loaded active exited
-  run-only-on-parent.service  loaded active exited
-
-$ cat /etc/run-on-both.conf
-parent
-
-$ cat /run/specialisation-test/events
-run-on-both parent started
-run-only-on-parent started
-```
-
-The persistent history, however, kept the whole round trip:
-
-```bash
-$ cat /var/lib/specialisation-test/history
-run-on-both parent started
-run-only-on-parent started
-run-only-on-parent stopped   # <- switch to 'special'
-run-on-both parent stopped
-run-on-both special started
-run-only-on-special started
-run-only-on-special stopped  # <- switch to 'parent'
-run-on-both special stopped
-run-on-both parent started
-run-only-on-parent started
-```
-
-## Full example [¶](https://nobe4.fr/posts/nixos-specialisations/#full-example)
-
-Here’s the complete example used above:
-
-```nix
-{ config, lib, ... }:
-let
-  runOnlyOn = name: {
-    wantedBy = [ "run-on-both.service" ];
-    after = [ "run-on-both.service" ];
-
-    script = ''
-      echo "run-only-on-${name} started" >> /run/specialisation-test/events
-      echo "run-only-on-${name} started" >> /var/lib/specialisation-test/history
-    '';
-
-    preStop = ''
-      echo "run-only-on-${name} stopped" >> /run/specialisation-test/events
-      echo "run-only-on-${name} stopped" >> /var/lib/specialisation-test/history
-    '';
-
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-    };
-  };
-in
-{
-  environment.etc."run-on-both.conf".text = "parent\n";
-
-  systemd.services.run-on-both = {
-    restartIfChanged = true;
-    restartTriggers = [
-      config.environment.etc."run-on-both.conf".source
-    ];
-
-    script = ''
-      read -r mode < /etc/run-on-both.conf
-      echo "$mode" > "$RUNTIME_DIRECTORY/mode"
-      echo "run-on-both $mode started" >> "$RUNTIME_DIRECTORY/events"
-      echo "run-on-both $mode started" >> "$STATE_DIRECTORY/history"
-    '';
-
-    preStop = ''
-      read -r mode < "$RUNTIME_DIRECTORY/mode"
-      echo "run-on-both $mode stopped" >> "$RUNTIME_DIRECTORY/events"
-      echo "run-on-both $mode stopped" >> "$STATE_DIRECTORY/history"
-    '';
-
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      RuntimeDirectory = "specialisation-test";
-      StateDirectory = "specialisation-test";
-    };
-  };
-
-  systemd.services.run-only-on-parent = (runOnlyOn "parent") // {
-    enable = !config.isSpecialisation;
-  };
-
-  specialisation.special.configuration = {
-    environment.etc."run-on-both.conf".text = lib.mkForce "special\n";
-
-    systemd.services.run-only-on-special = runOnlyOn "special";
-  };
-}
-```
-
-## Applying this to the VPN [¶](https://nobe4.fr/posts/nixos-specialisations/#applying-this-to-the-vpn)
-
-My [real configuration](https://github.com/nobe4/dotfiles/commit/b5c05bba2899d3f25d1e7f18242ab8d8c6aacaff) already enables Mullvad. The `locked` specialisation now
-imports a [lockdown module](https://github.com/nobe4/dotfiles/blob/b5c05bba2899d3f25d1e7f18242ab8d8c6aacaff/nixos/packages/network/mullvad/lockdown.nix):
-
-```nix
-specialisation.locked.configuration = {
-  imports = [ ./mullvad/lockdown.nix ];
-};
-```
-
-This module changes the Mullvad settings to enable automatic connection and
-lockdown mode, and enables early boot blocking. The [shared Mullvad service](https://github.com/nobe4/dotfiles/blob/b5c05bba2899d3f25d1e7f18242ab8d8c6aacaff/nixos/packages/network/mullvad/default.nix)
-already has a restart trigger for its settings file, just like `run-on-both`.
-
-For me, the useful part is keeping everything declared in Nix. I still rebuild
-when I change configuration, but choosing between the available modes is much
-faster just a command away.
+Emacs is perhaps the best example of a text-based user interface done right (though it’s not exactly “modern”). It’s extensible, composable, self-documenting, and far more discoverable than your standard ZSH prompt inside Terminal.app. You can use Emacs to do everything you do in your terminal, but better. In fact, [one way to think of Emacs is that it’s a 2D CLI](https://hongchao.me/cli-and-emacs/).

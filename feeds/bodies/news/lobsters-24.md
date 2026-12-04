@@ -1,21 +1,102 @@
-Today we are releasing the first beta of [Laravel Rust](https://laravel.com/rust), bringing the full-stack philosophy and feature set of Laravel to Rust, including routing, middleware, sessions, authentication, database models, queues, mail, workflows, and testing helpers.
+Here's a fun little historic mystery for HTML nerds.
 
-Laravel Rust is not a blind port of Laravel to Rust. It is Laravel reimagined in idiomatic Rust for a modern, high-performance stack, thoughtfully curated for a great developer experience when building with AI. Every new application ships with built-in agent skills that guide coding agents on how to write and test idiomatic Laravel Rust code.
+Most websites report the language they're written in using the `lang` attribute.
 
-Laravel Rust is built with [the forward-looking perspective](https://laravel.com/blog/a-letter-to-the-laravel-community) that humans will increasingly neither write nor manually read application code at scale. In that world, strong guardrails, strict compilers, and batteries-included conventions matter more than ever.
+```html
+<html lang="en-GB">
+```
 
-Laravel Rust brings the battle-tested conventions, philosophy, and productivity of Laravel to Rust as a high-performance full-stack framework built to thrive in the AI age, giving you a solid foundation to build the most ambitious, mission-critical web applications of the future.
+But on the `<meta>` element, it's common to see:
 
-Today, Laravel Rust is near feature parity to [Laravel PHP](https://laravel.com/php), and the small gaps that remain will be closed within the coming weeks.
+```html
+<meta content="en_GB" property="og:locale">
+```
 
-There is far too much in this release to cover in a single blog post, so the sections below walk through only some of the highlights. To explore everything Laravel Rust includes, from authentication, encryption, and file storage to task scheduling, console commands, and package development, dig into the full [Laravel Rust documentation](https://laravel.com/rust/docs).
+Why does that use an underscore rather than a hyphen?
 
-In our [internal benchmarks](https://laravel.com/blog/laravel-rust-benchmark) on [Laravel Cloud](https://laravel.com/cloud), Laravel Rust runs 18x faster than Laravel PHP while using significantly less CPU and memory, significantly decreasing infrastructure cost, tail latency, and increasing how much traffic a single instance can absorb during a spike.
+## What is a language anyway?
 
-Laravel Rust is built end-to-end on [Axum](https://docs.rs/axum) and [Tokio](https://tokio.rs), so the entire stack is asynchronous at its core: HTTP handlers, middleware, database queries, the HTTP client, Redis, queues, S3, SQS, and WebSockets are all non-blocking, and blocking work such as bcrypt password hashing and local disk I/O is offloaded onto Tokio's blocking thread pool. When one request waits on a slow database query, a third-party webhook, or a long-running AI API call, those same threads keep serving thousands of other requests, background tasks, and queue jobs without stalling.
+Here's how the `lang` attribute works:
 
-Rust's type system unlocks huge improvements across the framework. Database column names, relationships, validated form inputs, authorization checks, and secret values are verified at compile time before your code reaches production.
+> The lang attribute specifies the primary language for the element's contents and for any of the element's attributes that contain text. Its value must be a valid BCP 47 language tag
 
-## [#](https://laravel.com/blog/introducing-laravel-for-rust#routing-and-handlers)Routing and handlers
+OK, so what is a valid BCP 47 language tag?
 
-When someone visits a page or submits a form, Laravel matches the request against the routes you register in `src/routes/web.rs` and `src/routes/api.rs`. You can start with inline closures, use route model binding to load a record directly from a URI segment, and move larger endpoints into handler modules under `src/http/handlers/`:
+> Language tags permit only the characters A-Z, a-z, 0-9, and HYPHEN-MINUS (%x2D).
+
+For example, `en` is English. `en-GB` is British English and `en-CA` is Canadian English. The two parts are separated by a hyphen.
+
+## Where else is language specificity useful?
+
+That's not the *only* way language tags can appear in HTML. If you want your web page to show a little preview when you share it - perhaps on social media or a messaging app - you can use Open Graph Protocol.
+
+> `og:locale` - The locale these tags are marked up in. Of the format language_TERRITORY. Default is `en_US`.
+
+(Hurrah for American hegemony!)
+
+Here's the example it gives:
+
+```html
+<meta    property="og:description"    content="Sean Connery found fame and fortune as the suave, sophisticated British agent, James Bond." /><meta    property="og:locale"   content="en_GB" />
+```
+
+That says the locale of the *tags*, not the page, is British English. So you could have a page in the Japanese language but OGP tags written in Cherokee.
+
+Now I have two questions.
+
+1. Why doesn't this use the lang attribute?
+2. Why does this use an underscore rather than a hyphen?
+
+For example, this is valid HTML:
+
+```html
+<meta   property="og:site_name" content="Les Misérables"   lang="fr"><meta    property="og:description"    content="A book by Victor Hugo."   lang="en-GB">
+```
+
+That says the site's name is in French but the description is in English. That will parse perfectly.
+
+## What's going on with OGP?
+
+As I've ranted before, [development of Open Graph Protocol is dead](https://shkspr.mobi/blog/2022/11/is-open-graph-protocol-dead/). Facebook, who run it, recently reopened their GitHub repo - but only to add a proposed tag. Their discussion forum is full of spam.
+
+There's no history of the development, no rationale for why things were chosen, just Facebook's edict.
+
+The nearest I can find to an explanation is [this Pull Request](https://github.com/facebook/open-graph-protocol/pull/16) which references an obsolete page of Facebook's locales.
+
+Despite Facebook removing the page, it lives on! Take a look at the [documentation for embedded posts](https://developers.facebook.com/documentation/plugins/embedded-posts). It says:
+
+> When you load the SDK, change the value of js.src to use your locale. Replace en_US with your locale, e.g., fr_FR for French (France):
+
+`'https://connect.facebook.net/fr_FR/sdk.js`
+
+Which, I *think*, leads us to the answer. An answer which was hidden in the question the whole time. A language is *not* the same as a locale.
+
+A language *only* tells you about the language. A locale, by contrast, tells you about the user's preferences.
+
+> A locale comprises the language, territory, and code set combination used to identify a set of language conventions. These conventions include information on collation, case conversion, and character classification, the language of message catalogs, date-and-time representation, the monetary symbol, and numeric representation.
+
+Do you know if 10/08/12 is the 10th of August or the 8th of October?
+
+Is 5.99 describing the cost in a mark, a yen, a buck, or a pound?
+
+If you know the locale, you do. So a locale can be more useful than just a plain language.
+
+## OK, but *why* does it use an underscore?
+
+As far as I can tell, [POSIX standardised it in ISO/IEC 15897](https://www.open-std.org/jtc1/sc22/wg20/docs/n610.pdf). It built on [a number of older standards](https://docs.oracle.com/cd/E19620-01/805-3916/intro-70963/index.html). And, for whatever reason, they used the underscore.
+
+My final question before I let you get on with your lives - is a *locale* useful?
+
+OGP defines [several data types](https://ogp.me/#data_types). The date is always in ISO8601 format, so no need for a locale there. Bools, strings, and enums don't benefit from a locale in any way that I can see.
+
+What about the [new payment property](https://ogp.me/#type_payment)? A locale might be useful there to show currency. Except the specification has:
+
+> `payment:currency` - string - The currency code ISO 4217 of the payment.
+
+The only thing I can see a locale being useful for is numbers. The thousand separator and decimal mark are [different depending on the locale](https://brilliantmaps.com/decimals/). So it might be useful to display "5,99" or "10.000,32" depending on the page's intended audience.
+
+If Facebook were still interested in maintaining OGP, I think that asking them to deprecate `og:locale` and replace it with `lang` on specific meta elements would be sensible.
+
+So there you have it. A language is **not** the same as a locale, and an underscore is not the same as a hyphen, and a Facebook recommendation is ***not*** the same as a living standard.
+
+Right, that's enough [yak shaving](https://en.wiktionary.org/wiki/yak_shaving). I'm sure I was meant to be doing something important… Oh! Yes! Welcome to HTMHell 🎅

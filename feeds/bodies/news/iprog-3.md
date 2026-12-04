@@ -1,91 +1,12 @@
-Page 1 of 3A basic server using sockets isn't difficult and it might be all you need. Find out how to wait for the first to finish and more. This is an extract from our advanced book on the ESP32 in C.
+Following hard on the heels of the great AI-solving of every important mathematical theorem available, comes the rumour that some unknown AI company has cracked RSA, or a similar crypto-system. This is true, but its impact is virtually zero. Many of the cryptographic systems we use today are based on prime numbers and factoring, RSA and Rabin being the most-used. Other methods are based on a related discrete logarithm problem and it is often assumed that finding a way of cracking one leads to a solution for the other. Until now we have assumed that any success in this would depend on having a working quantum computer and this looks to be a good few years into the future. So while our cryptosystems look secure for the present, there has been a move towards "post-quantum cryptography" (PQC) that remains secure even if you have a quantum computer.  The front-runners are based on lattice systems or hash functions, but these have not been proved to be uncrackable using a quantum computer - it just seems reasonable that no quantum algorithm could solve the problem faster than a classical computer. Any issues with PQC are important, but mainly so that we could avoid adopting a standard that wasn't a lot better than existing systems. Anthropic has announced that it has found faster ways of cracking the PQC codes ML-KEM and ML-DSA. Does this mean we need to reconsider our PQC codes? Absolutely not, although some experts might like to think a little harder about how strong their proposed codes are. What the AI discovered was a quasi-polynomial quantum algorithm. Polynomial-time algorithms are mostly what we want as they often provide practical methods. Quasi-polynomial algorithms scale like 2O((log m)^c), which increase faster than polynomial time but slower than exponential time. In most crypto algorithms we rely on the exponential nature of the problem to make sure that as hardware progresses we can keep things secure by simply increasing the length of the key. If you have a computer that can crack RSA with a 1000-bit key, then using a 2000-bit key almost certainly increases the difficulty so much that it can't be broken. A less-than-exponential increase would mean that you would need even bigger keys to stay secure.  There is also the small matter that the proposed algorithm is galactic - a term that is supposed to suggest that even if you could implement it, it would take the lifetime of the universe to complete. Thus, not only does it need a quantum computer that doesn't exist at the moment, it also needs galactic time to complete.  This doesn't mean that the result is worthless, but it does suggest that it is mostly of theoretical interest. It might provide a path to creating an even more efficient algorithm for lattice-based encryption schemes, but at the moment it has no practical implications. We should carry on with the switch to PQC, but continue investigating its security.  This isn't the earthquake that it was rumoured to be, but it doesn't mean that AI can't make a shake. Personally, I'm surprised that there is no news of AI's attempts on P=NP or deciding if prime factoring is in P. These are really important problems, both practically and theoretically. I cannot believe that the AI companies are not throwing tokens at them. The silence is interesting. 
 
-## **Master****T****he ESP32****I** n C:  
-WiFi with the ESP-IDF, FreeRTOS, LwIP & MbedTLS
+  * **Mike James** , Founder and Chief Editor of I Programmer is also an author. Encryption is one of the topics covered in his his book ** _[Programmer’s Guide To Theory](<https://www.i-programmer.info/book-watch-archive/13283-the-programmers-guide-to-theory-io-press.html>), _**which sets out to present the fundamental ideas of computer science in an informal, and yet informative, way.
 
-#### By Harry Fairhead & Mike James
+#### More Information
 
-[](<https://www.amazon.com/dp/1871962684?_encoding=UTF8&qid=&sr=&linkCode=ll1&tag=iprog-20&linkId=13e3793e24ef8654297f065cab51686a&language=en_US&ref_=as_li_ss_tl>) Buy from [Amazon](<https://amzn.to/48L2fzK>).
+[Galactic quasi-polynomial quantum algorithms for integral and module lattices  
+](<https://github.com/anthropics/formal-math/blob/main/lattices/papers/01-quasi-polynomial-quantum-algorithms.pdf>)
 
-#### Contents
+#### Related Articles
 
-  * **Chapter 1 FreeRTOS Basics**
-  * **Chapter 2 Locks and Synchronization**
-  * **Chapter 3 Practical Tasks  
-Extract:**[ Practical Tasks](<https://www.i-programmer.info/programming/148-hardware/18572-master-the-esp32-wifi-practical-tasks.html>)
-  * **Chapter 4 Data Structures**
-  * **Chapter 5 Basic WiFi**
-  * **Chapter 6 Using LwIP**
-  * **Chapter 7 Sockets and HTTP Clients  
-** **Extract** : [Sockets](<https://www.i-programmer.info/programming/148-hardware/19052-master-the-esp32-wifi-sockets.html>)
-  * **Chapter 8 Socket Server  
-Extract:**[ A Server Using Sockets](<https://www.i-programmer.info/programming/148-hardware/19323-master-the-esp32-wifi-a-server-using-sockets.html>)**** NEW!!!****
-  * **Chapter 9 Details of Cryptography  
-Extract: **[AES](<https://www.i-programmer.info/programming/148-hardware/18701-master-the-esp32-wifi-aes.html>)
-  * **Chapter 10 SSL/TLS and HTTPS**
-  * **Chapter 11 SSL Server**
-  * **Chapter 12 UDP For Speed**
-  * **Chapter 13 SNTP For Timekeeping**
-  * **Chapter 14 SMTP For Email**
-  * **Chapter 15 MQTT For The IoT**
-  * **Chapter 16 Advanced WiFi and AP Mode  
-Extract: **[ ESPNow](<https://www.i-programmer.info/programming/148-hardware/18511-master-the-esp32-wifi-espnow.html>)
-  * **Appendix I Advanced WiFi Configuration**
-
-<ASIN:B0G5M76KLB>
-
-## Socket Server
-
-Servers are always slightly more difficult than clients because of the need to service requests from clients that arrive at a time determined by the client not the server. There is also the problem of having to handle more than one client at a time. However, FreeRTOS makes this much easier.
-
-## Bind a Socket to an Address
-
-Servers follow the same initial setup as a client. However ,when it comes to activating the socket they use bind rather than connect. To assign a server socket to the address it will respond to, use bind: 
-
-    int bind(int sockfd, const struct sockaddr *addr, 
-                                     socklen_t addrlen);
-
-Beginners often ask what the difference is between connect and bind. The answer is that connect makes a connection to the socket with the specified address whereas bind makes the socket respond to that address. Put another way, use connect with a client socket and bind with a server socket. 
-
-## Listen and Accept
-
-If you have opened a socket and bound it to an IP address then it is acting as a server socket and is waiting for a connection. How do you know when there is a connection, and how do you know when to read or write data? Notice this problem doesn't arise with a client socket because it initiates the complete connection and sends and receives data when it is ready.  The function:
-
-    int listen(int sockfd, int backlog);
-
-sets the socket as an active server. From this point on it listens for the IP address it is bound to and accepts incoming connections. The backlog parameter sets how many pending connections will be queued for processing. The actual processing of a connection is specified by:
-
-    int accept(int sockfd, struct sockaddr *addr,  
-        socklen_t *addrlen);
-
-The accept command provides the address of the client trying to make the connection in the sockaddr structure. It also returns a new socket file descriptor to use to talk to the client. The original socket carries on operating as before. Notice that this is slightly more complicated than you might expect in that it is not the socket that you created that is used to communicate with the client. The socket you created just listens out for clients and creates a queue of pending requests. The accept function processes these requests and creates new sockets used to communicate with the client. This still doesn't solve the problem of how the server detects that there are clients pending. This is a complicated question with many different solutions. You can set up the listening socket to be either blocking or non-blocking. If it is blocking then a call to accept will not return until there is a client ready to be processed. If it is non-blocking then a call to accept returns at once with an error code equal to EAGAIN or EWOULDBLOCK. So you can either use a blocking call or you can poll for clients to be ready. A more complex approach would be to use another thread to call the select() function which performs a wait with no CPU overhead while the file descriptor isn't ready.
-
-## A Simple Server
-
-A server is more or less the same as a client from an implementation point of view. The only real difference is that it has to wait until a client connects before dealing with a transaction.  This first server example, in folder Server1 , is intended to be as simple as it can be so as to make clear how it works. The first step is to create the socket and this follows the same pattern as for the client. First we create a suitable socket for TCP/IP:
-
-        int sockfd = socket(AF_INET, SOCK_STREAM,  
-                                            IPPROTO_IP);    
-
-For a server, the address associated with the socket is the range of local IP addresses that the server will respond to. In many cases INADDR_ANY is appropriate as this simply means that the server will respond to any IP address that the machine supports:
-
-        struct sockaddr_in addr;
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons(80);
-        addr.sin_addr.s_addr = INADDR_ANY;
-
-Instead of connecting the socket to an endpoint we now bind the socket to the address and start listening for incoming connections:
-
-        bind(sockfd, (struct sockaddr *)&addr,   
-                          sizeof(addr));
-        listen(sockfd, 3);
-
-We can now use accept to wait for a client to connect:
-
-    struct sockaddr_storage client_addr;
-    socklen_t addr_size = sizeof client_addr;
-    int client_fd = accept(sockfd,  
-            (struct sockaddr *)&client_addr, 
-                                              &addr_size);
-
-At this point our program is blocked waiting for a client to connect to the socket. If you want to keep processing things in this task then you need to use a socket in a way that doesn’t block.  For the moment we can assume that when accept returns there is a new socket descriptor in client_fd and details of the client in client_addr. Again for simplicity, we are not going to check to see who the client is, just serve them a web page. The client will first send the server an HTTP GET packet, assuming they do want to GET a web page. We can read this in using:
+[ Pity The Mathematicians - AI Has Come For Them](<https://www.i-programmer.info/news/105-artificial-intelligence/19307-pity-the-mathematicians-ai-has-come-for-them.html>) [Open AI Claims AI Has Solved A Millennium Prize Problem](<https://www.i-programmer.info/news/105-artificial-intelligence/19150-open-ai-claims-ai-has-solved-a-millenium-prize-problem.html>) [DeepMind Solves Math Olympiad And Proves Not Everything Is An LLM](<https://www.i-programmer.info/news/105-artificial-intelligence/17369-deepmind-solves-math-olympiad-and-proves-not-everything-is-an-llm.html>) [The Machine In The Ghost](<https://www.i-programmer.info/news/112-theory/7404-the-machine-in-the-ghost.html>) [Math And Programming - Perfectly Matched](<https://www.i-programmer.info/professional-programmer/103-i-programmer/9804-does-math-help-programming-or-programming-help-math.html>) [ Public Key Encryption](<https://www.i-programmer.info/babbages-bag/271-public-key-encryption.html>) To be informed about new articles on I Programmer, sign up for our [weekly newsletter](<https://www.i-programmer.info/edit-profile.html?layout=form>),[ ](<https://s3.amazonaws.com/com.alexa.toolbar/atbp/hfdfGO/download/index.htm>)subscribe to the [RSS feed](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=3&format=raw>) and follow us on [Facebook](<http://www.facebook.com/pages/iProgrammer/127140977307932#%21/pages/iProgrammer/127140977307932?v=wall>) or [Linkedin](<http://www.linkedin.com/company/i-programmer>). [](<https://amzn.to/4iJFqTH>)

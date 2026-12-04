@@ -1,290 +1,322 @@
-I created these bevels using the brand-new `corner-shape` property, but it was surprisingly tricky. To get some of these effects, we need to use this new property in somewhat-unintuitive ways!
+As I reinstalled one of my machines, I decided I would use it for dev work and
+media management. Those two *roles* have slightly different expectations in
+terms of available tools, services, settings, etc.
 
-In this blog post, we’ll dig into this new property and I’ll share the secrets I used to create this sort of UI. ✨
+While looking for a solution that didn’t involve a dual boot, a different user,
+or a full `nixos-rebuild`, I stumbled upon [specialisations](https://wiki.nixos.org/wiki/Specialisation).
 
-Let’s start with a “Hello World” type example:
+In this post, I’ll use local VPN configuration to show how specialisations
+work.
 
-When we set `corner-shape: bevel`, it changes how the `border-radius` property works. Instead of producing a rounded quarter-circle, it instead draws a diagonal line:
+## Goal [¶](https://nobe4.fr/posts/nixos-specialisations/#goal)
 
-One of the really cool things about `corner-shape` is that it changes the element’s *actual border box.* This means that other properties like `outline` and `box-shadow` respect the beveled corners:
+I want to switch VPN configurations without editing my Nix config and
+deploying it every time. The machine stays mostly the same. Only a few settings
+and services change.
 
-This is a big part of what makes `corner-shape` so special. We can use long-supported properties like `clip-path` to cut all sorts of shapes into our boxes, but `clip-path` gets applied *after* borders/outlines/shadows.
+Mullvad is configured [very simply](https://github.com/nobe4/dotfiles/blob/abf1df03d5e075afc39ba1c08b90ce8c7c28d47b/nixos/packages/network/mullvad/default.nix) with an optional [service](https://github.com/nobe4/dotfiles/blob/abf1df03d5e075afc39ba1c08b90ce8c7c28d47b/nixos/packages/network/mullvad/service.nix) for a more
+rigorous locking down of the network’s permissions:
 
-What happens when we change the color of one of the box’s sides? Well, let’s give it a shot:
-
-```
-<style>
-  .box {
-    /* A white border... */
-    border: 2px solid white;
-    /* ...except on top: */
-    border-top-color: red;
-
-    border-radius: 16px;
-    corner-shape: bevel;
-  }
-</style>
-
-<div class="box"></div>
+```nix
+# default.nix
+services.mullvad-vpn.enable = true;
 ```
 
-I actually don’t love this behaviour 😅. We transition harshly from one color to the other in the very center of the bevel. I can’t think of many situations where this would be useful.
+```nix
+# service.nix
+imports = [ ./default.nix ];
 
-That said, something more interesting happens if we only include *the border itself* on one side:
-
-Now *that’s* useful! The width of the border tapers from the full `border-width` down to 0 along the diagonal edge.
-
-By stategically picking lighter/darker colors for the top/bottom edges, we can create the illusion of a raised platform:
-
-Unfortunately, as I write this on December 1st 2026, there’s a [bug(opens in new tab)](https://issues.chromium.org/issues/577393733) in Chrome that causes adjacent borders to overlap when different colors are used. That bug has been fixed in Chrome Canary, but the fix won’t ship until Chrome 159 is released next week, on December 8th 2026.
-
-So, if we want to actually do this today, we need the borders to be on separate elements. We can use `::before`/`::after` pseudo-elements for this:
-
-This is kind of a neat effect, but it’s actually not what I *usually* want. On my buttons project, I found I preferred having each corner match either the top or bottom border color:
-
-Instead of tapering the diagonal corners, I want them to match either the top or bottom edge, all the way through. Essentially, our 8-sided octagon follows these rules:
-
-- The top three edges are a lighter color.
-- The bottom three edges are a darker color.
-- The two vertical edges connecting them are somewhere in-between.
-
-This turned out to be a bit tricky. Let's start with the top/bottom edges. I’ll choose high-contrast colors so we can really see what’s going on:
-
-```
-<style>
-  .box {
-    --r: 32px;
-    position: relative;
-    border-radius: var(--r);
-    corner-shape: bevel;
-    background: hsl(210deg 15% 15%);
-
-    &::before, &::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      height: var(--r);
-      border-radius: inherit;
-      corner-shape: inherit;
-      pointer-events: none;
-    }
-
-    &::before {
-      top: 0;
-      border-radius: var(--r) var(--r) 0 0;
-      border: 6px solid white;
-      border-bottom: none;
-    }
-    &::after {
-      bottom: 0;
-      border-radius: 0 0 var(--r) var(--r);
-      border: 6px solid gray;
-      border-top: none;
-    }
-  }
-</style>
-
-<div class="box"></div>
+services.mullvad-vpn.enableEarlyBootBlocking = true;
 ```
 
-The `::before` pseudo-element creates the white three-sided top edge, and the key trick here is that we’re only applying `border-radius` to the *top two corners.* The bottom two corners have zero radius, and we also omit the bottom border.
+The goal would be to reuse the configuration as much as possible, and keep the
+diff minimal.
 
-Then, by adjusting the `height` of the pseudo-element, we can create a trapezoid shape that fits perfectly on top. Try reducing the height here:
+## One system, several configurations [¶](https://nobe4.fr/posts/nixos-specialisations/#one-system-several-configurations)
 
-If the `height` of the pseudo-element matches the top-left/top-right radius exactly, we’ll wind up with this three-sided shape that works perfectly as our top edge!
+A specialisation is a block containing ordinary NixOS configuration. Its
+[`inheritParentConfig`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L63-L67) option defaults to `true`, so it
+inherits the **parent configuration**. Only the different values need to be
+declared.
 
-We repeat the same trick for the bottom edge with the `::after` pseudo-element, but with everything flipped; we omit the top border and apply `border-radius` exclusively to the bottom corners.
+The variants are built alongside the parent configuration. They can appear in
+the boot menu, and they can be activated on the running machine, without
+rebuilding or rebooting.<sup>[1](https://nobe4.fr/posts/nixos-specialisations/#fn:1)</sup>
 
-We can use `::before` and `::after` for the top/bottom edges, but right now, they don’t connect to anything. We’re missing our matching side borders!
+With inheritance enabled, variants inherit the parent configuration, not each
+other. [Nested specialisations are ignored](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L74-L76).
 
-Unfortunately, it isn’t as simple as slapping a `border` on the parent element:
-
-```
-<style>
-  .box {
-    --r: 32px;
-    position: relative;
-    border-radius: var(--r);
-    /*
-      👇 Try adding a regular border:
-    */
-    border: 6px solid darkgray;
-    corner-shape: bevel;
-    background: hsl(210deg 15% 15%);
-
-    &::before, &::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      height: var(--r);
-      border-radius: inherit;
-      corner-shape: inherit;
-      pointer-events: none;
-    }
-
-    &::before {
-      top: 0;
-      border-radius: var(--r) var(--r) 0 0;
-      border: 6px solid white;
-      border-bottom: none;
-    }
-    &::after {
-      bottom: 0;
-      border-radius: 0 0 var(--r) var(--r);
-      border: 6px solid gray;
-      border-top: none;
-    }
-  }
-</style>
-
-<div class="box"></div>
-```
-
-Yikes! The border is wrapping *around* the top/bottom edges. We’re also winding up with an awkward gap between the two corners.
-
-The simplest fix for this is for us to switch from `border` to `outline`. `outline` has a lovely sibling property called `outline-offset` which allows us to push the outline in, so that it sits underneath the top/bottom edges:
+E.g.
 
 ```
-<style>
-  .box {
-    --r: 32px;
-    --border-width: 6px;
-    position: relative;
-    border-radius: var(--r);
-    corner-shape: bevel;
-    background: hsl(210deg 15% 15%);
-    /*
-      👇 Use outline instead:
-    */
-    outline:
-      var(--border-width) solid darkgray;
-    outline-offset:
-      calc(var(--border-width) * -1);
-
-    &::before, &::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      height: var(--r);
-      border-radius: inherit;
-      corner-shape: inherit;
-      pointer-events: none;
-    }
-
-    &::before {
-      top: 0;
-      border-radius: var(--r) var(--r) 0 0;
-      border: var(--border-width) solid white;
-      border-bottom: none;
-    }
-    &::after {
-      bottom: 0;
-      border-radius: 0 0 var(--r) var(--r);
-      border: var(--border-width) solid gray;
-      border-top: none;
-    }
-  }
-</style>
-
-<div class="box"></div>
+parent
+├── special
+└── private <- doesn't inherit from 'special'
 ```
 
-This complete approach isn’t quite *perfect;* ideally, the joint between top/bottom and sides would be angled, rather than drawing completely horizontally. But I’m using big chunky borders here to really demonstrate the technique. In practice, I tend to use borders that are only 1-2px thick, and at that scale, there’s no visible issue.
+Let’s see a couple of things you could do with such a setup.
 
-A trick I discovered while building [Button  Sounds(opens in new tab)](https://buttons.joshwcomeau.com/) is that we can make platforms stand out by giving them an *outer edge* as well:
+## Updating a file [¶](https://nobe4.fr/posts/nixos-specialisations/#updating-a-file)
 
-```
-<style>
-  .outer.box {
-    --r: 16px;
-    --top-color: hsl(210deg 30% 22%);
-    --side-color: hsl(210deg 25% 30%);
-    --bottom-color: hsl(210deg 20% 45%);
-    padding: 3px;
-    background: black;
-  }
-  .inner.box {
-    --r: 14px;
-    --top-color: hsl(210deg 35% 75%);
-    --side-color: hsl(210deg 20% 35%);
-    --bottom-color: hsl(210deg 25% 30%);
-    width: 160px;
-    height: 100px;
-    background: hsl(210deg 15% 10%);
-  }
+Define the file in the parent configuration, then override its contents inside
+the specialisation:
 
-  .box {
-    --r: 32px;
-    --border-width: 1px;
-    position: relative;
-    border-radius: var(--r);
-    corner-shape: bevel;
-    outline: var(--border-width) solid
-      var(--side-color);
-    outline-offset: calc(
-      var(--border-width) * -1
-    );
+```nix
+environment.etc."run-on-both.conf".text = "parent";
 
-    &::before, &::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      height: var(--r);
-      border-radius: inherit;
-      corner-shape: inherit;
-      pointer-events: none;
-    }
-
-    &::before {
-      top: 0;
-      border-radius: var(--r) var(--r) 0 0;
-      border: var(--border-width) solid
-        var(--top-color);
-      border-bottom: none;
-    }
-    &::after {
-      bottom: 0;
-      border-radius: 0 0 var(--r) var(--r);
-      border: var(--border-width) solid
-        var(--bottom-color);
-      border-top: none;
-    }
-  }
-</style>
-
-<div class="outer box">
-  <div class="inner box"></div>
-</div>
+specialisation.special.configuration = {
+  environment.etc."run-on-both.conf".text = lib.mkForce "special";
+};
 ```
 
-In this playground, the outer box is flipped; it's darker on top and lighter on the bottom. This suggests the edge of a recessed area or a hole. It’s like our box is sitting within its own little cubbyhole!
+Both configurations manage the same `/etc/run-on-both.conf` file. Activating
+`special` changes its contents to `special`. Returning to the parent
+configuration changes them back to `parent`.
 
-It takes some trial and error to figure out all of the colors. I like to use the HSL color format for this purpose, since I can nudge the saturation/lightness percentages up/down until everything looks right.
+[`lib.mkForce`](https://nixos.org/manual/nixos/stable/#sec-option-definitions-setting-priorities) gives the specialisation’s value a higher priority than the
+value in the parent configuration, avoiding a conflict.
 
-There’s one final little trick I want to share. we can create *angled bevels* by picking different horizontal/vertical radius valus.
+## Restarting a service [¶](https://nobe4.fr/posts/nixos-specialisations/#restarting-a-service)
 
-This’ll be easier to explain with a demo:
+If a service reads a config file, it may need to restart when switching
+configurations.
 
-If you haven’t seen that `/` character used in CSS yet, it’s used as a delimiter, to separate different sets of values. It has nothing to do with division.
+[`restartTriggers`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/lib/systemd-unit-options.nix#L315) links the file to the service. When its store path changes
+between configurations, [`restartIfChanged`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/lib/systemd-unit-options.nix#L548) allows NixOS to restart the
+service during activation. These options do not watch files for live changes.
 
-The snippet above is using a condensed form of the property. `border-radius` actually takes *eight* separate values, written as two sets of four:
+E.g.
 
-The first four values specify the *horizontal* radius, while the last four specify the *vertical* radius. We typically only provide horizontal values, and in that case, the same values are copied for the vertical radii.
+```nix
+systemd.services.run-on-both = {
+  wantedBy = [ "multi-user.target" ];
+  restartIfChanged = true;
+  restartTriggers = [
+    config.environment.etc."run-on-both.conf".source
+  ];
+};
+```
 
-This has been a thing with `border-radius` for a long time; we can use it to create *elliptical* corners rather than circular ones:
+## Running a service in only the parent configuration [¶](https://nobe4.fr/posts/nixos-specialisations/#running-a-service-in-only-the-parent-configuration)
 
-Honestly, I never found myself doing this too often, since the ovals never quite looked right to me. But now, with `corner-shape`, it’s super useful!
+Because the parent configuration is inherited, putting a service outside
+`specialisation.special.configuration` would not, by itself, make it exclusive
+to the parent configuration.
 
-It’s beyond the scope of this post, but `corner-shape` provides a whole set of interesting values. `squircle` produces much-more-satisfying rounded corners when we provide asymmetrical / elliptical values:
+For this, one can use [`config.isSpecialisation`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L34-L39) and enable/disable a service.
+The services can run independently:
 
-If you’ve followed my work for a while, you know that I care *a lot* about polish and aesthetics. I really want my products to feel good to use.
+```nix
+systemd.services.run-only-on-parent = {
+  enable = !config.isSpecialisation;
+  # ...
+};
 
-A *huge* part of that comes from animations and interactions. I’ve spent nearly two decades figuring out how to use HTML/CSS, JavaScript, SVG, and Canvas to create one-of-a-kind user interfaces.
+specialisation.special.configuration = {
+  systemd.services.run-only-on-special = {
+    # ...
+  };
+};
+```
 
-I share all of my secrets in my latest course, [Whimsical  Animations(opens in new tab)](https://whimsy.joshwcomeau.com/).
+## Identifying the configuration in Nix [¶](https://nobe4.fr/posts/nixos-specialisations/#identifying-the-configuration-in-nix)
 
-**This course is currently 40% off for Black Friday, but that sale ends on December 2nd.** This is the first opportunity since the course launched earlier this year to pick it up at such a discounted price.
+[`config.isSpecialisation`](https://github.com/NixOS/nixpkgs/blob/8c5f4a7eea85fbc561588082cbc4da65305f3cda/nixos/modules/system/activation/specialisation.nix#L34-L39) tells a module whether the configuration being
+evaluated is a specialisation, but not which one. To get the name of the
+configuration being evaluated, one can [declare a custom option](https://nixos.org/manual/nixos/stable/#sec-option-declarations):
+
+```nix
+options.specialisationName = lib.mkOption {
+  type = lib.types.str;
+  default = "parent";
+};
+
+config.specialisation = {
+  special.configuration.specialisationName = "special";
+  private.configuration.specialisationName = "private";
+};
+```
+
+Other modules can read `config.specialisationName`.
+
+## Keeping data [¶](https://nobe4.fr/posts/nixos-specialisations/#keeping-data)
+
+To keep a service’s data across switches, use a persistent state directory. For
+files that should disappear when the service stops, use a runtime directory.
+
+A service can declare both:
+
+```nix
+serviceConfig = {
+  RuntimeDirectory = "specialisation-test"; # temporary
+  StateDirectory = "specialisation-test";   # permanent
+};
+```
+
+Systemd’s [directory options](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#RuntimeDirectory=) create them before
+`run-on-both` starts:
+
+- RuntimeDirectory creates /run/specialisation-test, available as $RUNTIME_DIRECTORY. By default, systemd removes it when the service stops.
+- StateDirectory creates /var/lib/specialisation-test, available as $STATE_DIRECTORY. It survives service stops and reboots.
+
+## Switching configurations [¶](https://nobe4.fr/posts/nixos-specialisations/#switching-configurations)
+
+To switch to a specialisation, run its corresponding
+[`switch-to-configuration`](https://nixos.org/manual/nixos/stable/#sec-switching-systems). Like `nixos-rebuild`, it accepts actions such as
+`test`, `switch`, and `boot`.
+
+```bash
+$ /nix/var/nix/profiles/system/specialisation/special/bin/switch-to-configuration test
+stopping the following units: run-on-both.service, run-only-on-parent.service
+# ...
+starting the following units: run-on-both.service
+the following new units were started: run-only-on-special.service
+```
+
+The active services and configuration now match `special`:
+
+```bash
+$ systemctl list-units 'run-on-both.service' 'run-only-on-*.service' --all --no-pager
+UNIT                        LOAD   ACTIVE SUB
+run-on-both.service         loaded active exited
+run-only-on-special.service loaded active exited
+
+$ cat /etc/run-on-both.conf
+special
+
+$ cat /run/specialisation-test/events
+run-on-both special started
+run-only-on-special started
+```
+
+## Returning to the parent configuration [¶](https://nobe4.fr/posts/nixos-specialisations/#returning-to-the-parent-configuration)
+
+Use the parent configuration’s activation script to switch back:
+
+```bash
+$ /nix/var/nix/profiles/system/bin/switch-to-configuration test
+stopping the following units: run-on-both.service, run-only-on-special.service
+# ...
+starting the following units: run-on-both.service
+the following new units were started: run-only-on-parent.service
+```
+
+The services and files return to the parent configuration:
+
+```bash
+$ systemctl list-units 'run-on-both.service' 'run-only-on-*.service' --all --no-pager
+  UNIT                        LOAD   ACTIVE SUB
+  run-on-both.service         loaded active exited
+  run-only-on-parent.service  loaded active exited
+
+$ cat /etc/run-on-both.conf
+parent
+
+$ cat /run/specialisation-test/events
+run-on-both parent started
+run-only-on-parent started
+```
+
+The persistent history, however, kept the whole round trip:
+
+```bash
+$ cat /var/lib/specialisation-test/history
+run-on-both parent started
+run-only-on-parent started
+run-only-on-parent stopped   # <- switch to 'special'
+run-on-both parent stopped
+run-on-both special started
+run-only-on-special started
+run-only-on-special stopped  # <- switch to 'parent'
+run-on-both special stopped
+run-on-both parent started
+run-only-on-parent started
+```
+
+## Full example [¶](https://nobe4.fr/posts/nixos-specialisations/#full-example)
+
+Here’s the complete example used above:
+
+```nix
+{ config, lib, ... }:
+let
+  runOnlyOn = name: {
+    wantedBy = [ "run-on-both.service" ];
+    after = [ "run-on-both.service" ];
+
+    script = ''
+      echo "run-only-on-${name} started" >> /run/specialisation-test/events
+      echo "run-only-on-${name} started" >> /var/lib/specialisation-test/history
+    '';
+
+    preStop = ''
+      echo "run-only-on-${name} stopped" >> /run/specialisation-test/events
+      echo "run-only-on-${name} stopped" >> /var/lib/specialisation-test/history
+    '';
+
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+  };
+in
+{
+  environment.etc."run-on-both.conf".text = "parent\n";
+
+  systemd.services.run-on-both = {
+    restartIfChanged = true;
+    restartTriggers = [
+      config.environment.etc."run-on-both.conf".source
+    ];
+
+    script = ''
+      read -r mode < /etc/run-on-both.conf
+      echo "$mode" > "$RUNTIME_DIRECTORY/mode"
+      echo "run-on-both $mode started" >> "$RUNTIME_DIRECTORY/events"
+      echo "run-on-both $mode started" >> "$STATE_DIRECTORY/history"
+    '';
+
+    preStop = ''
+      read -r mode < "$RUNTIME_DIRECTORY/mode"
+      echo "run-on-both $mode stopped" >> "$RUNTIME_DIRECTORY/events"
+      echo "run-on-both $mode stopped" >> "$STATE_DIRECTORY/history"
+    '';
+
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      RuntimeDirectory = "specialisation-test";
+      StateDirectory = "specialisation-test";
+    };
+  };
+
+  systemd.services.run-only-on-parent = (runOnlyOn "parent") // {
+    enable = !config.isSpecialisation;
+  };
+
+  specialisation.special.configuration = {
+    environment.etc."run-on-both.conf".text = lib.mkForce "special\n";
+
+    systemd.services.run-only-on-special = runOnlyOn "special";
+  };
+}
+```
+
+## Applying this to the VPN [¶](https://nobe4.fr/posts/nixos-specialisations/#applying-this-to-the-vpn)
+
+My [real configuration](https://github.com/nobe4/dotfiles/commit/b5c05bba2899d3f25d1e7f18242ab8d8c6aacaff) already enables Mullvad. The `locked` specialisation now
+imports a [lockdown module](https://github.com/nobe4/dotfiles/blob/b5c05bba2899d3f25d1e7f18242ab8d8c6aacaff/nixos/packages/network/mullvad/lockdown.nix):
+
+```nix
+specialisation.locked.configuration = {
+  imports = [ ./mullvad/lockdown.nix ];
+};
+```
+
+This module changes the Mullvad settings to enable automatic connection and
+lockdown mode, and enables early boot blocking. The [shared Mullvad service](https://github.com/nobe4/dotfiles/blob/b5c05bba2899d3f25d1e7f18242ab8d8c6aacaff/nixos/packages/network/mullvad/default.nix)
+already has a restart trigger for its settings file, just like `run-on-both`.
+
+For me, the useful part is keeping everything declared in Nix. I still rebuild
+when I change configuration, but choosing between the available modes is much
+faster just a command away.

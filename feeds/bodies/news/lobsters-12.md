@@ -1,161 +1,82 @@
-As far as key placement is concerned, most computer keyboards today look roughly the same. There's Escape and F keys at the top, a Caps Lock key below Tab, and modifier keys on the outer edges of the space bar row. Unless it's some compact model, there's also usually a numpad and a set of arrow keys in the "inverted T" configuration. Most of this is based on the layout of IBM's 1985 Model M keyboard, and I suppose nobody dares to stray too far from this standard, since it's what's everyone's gotten used to.
+When I speak to AWS customers, especially developers and technology leaders, the most common question I get is: how do I ship high quality code now? Or it’s variants: how do I avoid shipping slop? What does testing look like now? Do I still need code review for quality? Etc.
 
-This hasn't always been the case, and there was a time when no two computer brands or keyboard manufacturers agreed on much of anything except the basic alphanumeric layout. I'm not going to pretend this, in particular, was the good old times, because inverted T arrows and an otherwise reasonably standardized layout are very convenient when switching between machines.
+This is an important question for software of all kinds, but most critical for what I’d call *systems software*. The low-level components that we build other components on top of. Databases, schedulers, object stores. That kind of thing.
 
-Nevertheless, there's been some spectacular keyboards through the ages. It would be impossible to mention all of them, but below is a small, curated selection. All the images can be clicked to view a higher-resolution version.
+In this post, I dive into [lease client](https://github.com/marcbrooker/lease-client), a distributed lock client backed by Aurora DSQL or DynamoDB. *lease client* is a useful piece of software in its own right (the [Java predecessor](https://github.com/awslabs/amazon-dynamodb-lock-client) has over 500 stars, and many more downloads), but I primarily built it as an example of what I consider today’s best practices for building correct systems software.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-LSI-ADM3A-full-keyboard.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-LSI-ADM3A-full-keyboard.jpg)
+This code is likely to have the lowest bug density of any code I’ve written in 30 years of writing software for money. And that’s despite me not having read or reviewed a single line of the implementation.
 
-### Lear Siegler ADM-3A (1976)
+This post dives into the approach, the tools I used, and the remaining gaps.
 
-The LSI ADM-3A was an early terminal, and has had an inordinate amount of influence on the world of text editing. This model is, at least according to lore, what Bill Joy used when writing the vi text editor. There are certainly no inverted T arrow keys here, but the H, J, K and L keys are adorned with arrows. These indicate the function of Ctrl+H, Ctrl+J, etc, and correspond to the keys for cursor movement still used in vi, vim, and other derivatives. Also note how Esc is more conveniently placed close to the home row, and that Ctrl is in what some still consider "the correct place", above the left shift key.
+But first: is this *overengineering*? I think not, for two reasons. First, components like this have an awful lot of leverage. If they have bugs, everything on top of them behaves in an unexpected way. Second, this approach is not particularly expensive. Probably three hours of my time, and a day of [Kiro](https://kiro.dev/)’s time was all it took. That’s less time than it would have taken me to dash out a solid first release two years ago, and the quality bar here is much higher. I wouldn’t set this bar for most business logic code, but for lower-level implementations it seems to be the right one.
 
-Personally, I'm more interested in the "HERE IS" key. It was apparently used to send a sort of handshake to the remote host, so that the mainframe knew the terminal was still connected. More information is [available here](https://dave.cheney.net/2017/08/21/the-here-is-key).
+Let’s dive into the tools.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-spacecadet_lispmachine_symbolics.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-spacecadet_lispmachine_symbolics.jpg)
+## The Tools
 
-### Space-cadet (1978)
+**API Design**. The API is designed to resist misuse, in two key ways. First, we recognize that *leases* only correctly implement mutual exclusion under some timing assumptions (i.e. you have to check you hold the lease, and then do work within a certain amount of time). The `is_valid` API tries to make it as obvious as possible what the requirements are.
 
-Speaking of keyboards that influenced popular text editors, here's the Space-cadet. It was designed for use with Lisp programming on Lisp machines, which were computers built specifically to make Lisp run fast (which, according to some, is still an unsolved problem).
+Second, we’ve added a *clock free* fenced write API, which makes it easy to write to the underlying data store while enforcing we hold the lock, in a way that doesn’t make assumptions about time or clock skew.
 
-The Space-cadet was influential in the creation of what eventually became the Emacs text editor, and users might recognize the modifier keys called Meta, Hyper and Super. Hardcore fans can buy a [modern recreation](https://keymacs.com/product.html?a624n) for a very large sum of money.
+This is important, because our goal isn’t to write correct software, it’s to enable people to build correct systems. The `Config` object is also defensive, and tries to reject all invalid or illegal configurations.
 
-(I suppose I should also mention A Programming Language and [APL keyboards](https://aplwiki.com/wiki/Typing_glyphs) here, since I don't want to get beat up by a mob of angry array aficionados.)
+**The Spec**. The spec lays out what the client does, its assumptions, and the properties it needs to hold. Everything else grows from the spec. What I mean when I say that this code is *correct* is that it matches the spec. For that to be a useful property, the spec must match the expectations of programmers using this library.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-DEC_vt220-lk201.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-DEC_vt220-lk201.jpg)
+At a high level, the spec is broken into four parts: the *properties* (what we want to hold true), some *assumptions* (things we assume to be true), a structured text description of the protocol, and a *semantics* for the services we build on (i.e. how we expect DSQL and DynamoDB to behave).
 
-### DEC LK201 (1982)
+**Rust**. All of the runtime code is written in safe Rust, which provides a set of basic memory safety properties that help avoid basic issues in the code. We enforce the use of no `unsafe` in our runtime code at build time.
 
-The DEC LK201 was designed for and shipped with DEC's VT220 terminal. At a first glance, it might look like any modern computer keyboard. Several keys are missing, however, and Ctrl is fighting for space (as in room, not the key) next to Caps Lock. The numpad is there, though, and the inverted T arrows. The LK201 wasn't first with the inverted T, but I dare say it helped popularize it. We've not quite arrived at the modern standard layout yet, but we're getting there.
+**Design**. The code is split into two crates: a no-IO [core](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-core) containing the implementation of the lease algorithm, and a [client](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-client) containing the DSQL and DynamoDB interactions. Both need to be correct, but separating the core allows us to focus correctness work on the fundamental protocol without the messiness of the real world.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-IBM_Model_M5-2.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-IBM_Model_M5-2.jpg)
+**Direct proof**. We use the [Aeneas](https://aeneasverif.github.io/projects/) tool chain to translate Rust into Lean (via a few intermediate representations). This approach allows us to prove critical properties of the *actual core code*, not some abstract model of the code. We prove that the core code does not panic, that it implements core timing logic correctly, and some other key properties. This proof depends on the soundness of the Aeneas tool chain.
 
-### IBM Model M (1985)
+**Model Checking**. We use [Veil](https://veil.dev/) on a model of the protocol to check that the protocol we have implemented behaves correctly. This work is done with an exhaustive breadth-first search of the state space that checks at each step that no safety properties have been violated. Our model check works on a small *instance* of the problem (two clients, three, steps, three writes), bounding the number of states it needs to check (this approach should be very familiar if you’ve used TLC to check [TLA+](https://lamport.azurewebsites.net/tla/tla.html) code). Despite the bounding, our model check explores 10,198,126 unique states. Model checking allows us to check concurrency and failure properties that are difficult to prove in Aeneas’s model.
 
-Here's the fabled IBM Model M, although in a funky variety with RGB modifier keys and a built-in trackball (this is a cabinet of curiosities, after all). Most modern typists would probably feel right at home here: Apart from the addition of Windows keys, the cheap Logitech keyboard I'm writing this text on has essentially the same layout - including the tall plus key on the numpad and the little gap on the right hand side of the Caps Lock key.
+**Refinement**. We build a [refinement proof](https://lamport.azurewebsites.net/pubs/abadi-existence.pdf) in Lean which links the abstract Veil model and the model Aeneas extracted from the code. This allows us to use Veil’s proof capabilities to prove (via inductive invariants) some of the temporal properties of the code. Unlike the bounded model checking results, these are real proofs. The most critical properties we prove on this path are *P2* and *P3*, our monotonicity and total ordering properties.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-zx80us.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-zx80us.jpg)
+> P2: If session S2 acquires the lock after session S1 did, then `S2.fence > S1.fence`. The store’s `fence` never decreases.
+> P3: Every `fenced` operation that succeeds was issued by the session the store named as owner when the operation took effect.
 
-### Sinclair ZX80 (1980)
+**Inductive invariants**. We prove inductive invariants for key properties like `P1` (our mutual exclusion property) on the Veil model, extending our confidence in the protocol to instances of all sizes. This proof currently adds a [cvc5](https://cvc5.github.io/) to our trusted compute base, but I expect that with more agent time we could prove these same properties with Lean.
 
-So far, we've looked at expensive keyboards and computer systems intended for professional use. To make computing affordable for the average consumer, many manufacturers cut costs and corners by either 1) building the computer and keyboard into a single unit, 2) skimping on said keyboard, or 3) both of the above. The most glaring example is perhaps the cheap membrane keyboard on the Sinclair ZX80, a machine that sported a whopping 1 KB of RAM and blanked the entire display when a key was pressed.
+**Deterministic simulation**. Using [turmoil](https://docs.rs/turmoil/latest/turmoil/), we run deterministic simulation tests on the core library and async driver. These tests inject failures, different timing conditions, and different patterns of API use. The tests run against simulated store implementing the semantics we require DSQL and DynamoDB to implement for us. The simulations also force 15 rare protocol transitions to occur, making sure that they aren’t missed.
 
-The engineers probably knew just how bad the keyboard was, because each key also corresponds to a shorthand for a BASIC keyword: Instead of typing GOSUB, the user can just press V. Since it was mostly used for simple BASIC programming anyway, this made matters slightly better.
+**Runtime monitoring**. As the deterministic simulations run, we use the same Lean code that checks each state in our model checking phase to check that the simulation state is legal. Conceptually similar to [PObserve](https://github.com/p-org/PObserve), but at test time. This approach lets us test that each simulation run only follows transitions formally allowed by our model.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-ZX-Spectrum.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-ZX-Spectrum.jpg)
+**Mutation testing**. At the proof level, model checking level, and deterministic simulation testing level we check that the tests fail if things are changed. This helps us test whether our proof is vacuous (i.e. proves something uninteresting), and whether our model checking and simulation catches actual bugs. Beyond mutation testing, we also check for non-vacuity in a few other ways, including: making sure our Lean code has no `sorry` and no new axioms, cross-checking the monitor’s correctness definition against the proof, and injecting a false condition into the proof and checking that the proof fails.
 
-### Sinclair ZX Spectrum (1982)
+**Unit testing**. No software correctness practice would be complete without some basic low-level unit tests. These are fast, cheap to run, and can easily find simple regressions in the code. Property-based testing is used for some properties (like the round-trip of the state codec, and strongly rejecting invalid stored states).
 
-The Speccy is no doubt one of the most beloved home 8-bit home computers. It was cheap, it was cheerful, and true to Sinclair form, it had an abysmal keyboard. The cheap rubber keys, in the style of a pocket calculator, were certainly a step up from the membrane affair of the ZX80, but still not exactly a dream come true for touch typists. Like its predecessor, it features BASIC keyword shorthands, and a completely bizarre placement of the space "bar".
+**Integration testing**. As a final step, we test the code against real DynamoDB and DSQL tables.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-zx-saga1emperor.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-zx-saga1emperor.jpg)
+**Assumptions**. By its very nature, this code makes some assumptions about some things it depends on. Every proof and test is in context of these assumptions.
 
-### SAGA 1 Emperor (1984)
+> A7: Lock records are never deleted while any session or fenced resource might still use their fence.
 
-Since the ZX Spectrum was a popular computer with an unpopular keyboard, replacement hardware soon emerged. The SAGA 1 Emperor was one such offering, which clamped on top of the Spectrum's motherboard. Even further assembly was required: the key legends came on a sticker sheet, and the user had to apply them to the keycaps.
+Others come from the definition of *leases*, and are assumptions behind the very idea of using time for mutual exclusion.
 
-I've used an Emperor 1 a few times, mostly for playing Jetpac. The 1980s was a long time ago, but as I remember it, it was a fairly creaky and uncomfortable construction. Still, it was miles better than what it replaced.
+> A1: Each client’s monotonic clock runs at a rate within `[1-ρ, 1+ρ]` of real time.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-compis_missing.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-compis_missing.jpg)
+One subtlety around assumptions is that only some of the properties depend on some of the assumptions. For example, our mutual exclusion property `P1` depends on bounded clock drift (`A1`), but our monotonicity and fence ordering properties do not.
 
-### Telenova COMPIS (1984)
+**Dependencies**. We assume that the backend store, DSQL or DynamoDB, behave as documented in some key ways. Mostly this comes down to *linearizable reads*, and *compare-and-swap* offering strict serializability (which, for DSQL, requires us to structure the schema in a way that a CAS always results in *write-write* conflict). These aren’t edge cases for either database, so we’re not depending on unusual functionality here.
 
-COMPIS stands for COMPuter In School, and is indeed a computer specifically designed and manufactured for the Swedish school system. Despite *kompis* meaning *mate* (or *buddy* in the US), the computer itself was a fairly unfriendly concoction that ran CP/M-86 on an 80186 and came with a monochrome green screen - but it does have a spectacularly odd keyboard! I suppose the brown and beige aesthetic might feel retro-funky to some people these days. Personally, I'm just brought back to the stale air and annoyingly positive motivational posters of a school nurse waiting room, on a gloomy winter Tuesday, in a Sweden long lost in time. Which is why I've chosen similar colours for my website.
+**Not all properties are proven**. Specifically, our ‘no spurious loss’ property `P5` is only model checked. This is a liveness property and not a safety one, but there’s still a gap here which appears like it could lead to live lock if the model checker misses a case.
 
-Astute readers might notice that a single key is missing from the particular keyboard depicted above. Coincidence? **I think not!**
+*Is this code bug free?* No, that seems unlikely. But, as I said above, I’m pretty sure this is the lowest bug density code I’ve ever written.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-compis-utplåna.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-compis-utplåna.jpg)
+*How much expertise does it take to build this way?* Some, in knowing what you need to ask for in the first few prompts, but not much. You don’t need to be able to read or write Lean, or even really know what terms like *proof* and *bounded model checking* mean exactly. In my mind, this is the biggest single technical advancement of the agentic coding era: advanced correctness tools are now usable by non-experts.
 
-The one key that's gone AWOL is of course UTPLÅNA - **OBLITERATE** in English. Who wouldn't want to steal that? The other keys depicted here, apart from START STOP, are INPASSA (Insert), SÖK (Search) and AVBRYT (Abort).
+This was my first prompt:
 
-I'm old enough to have used COMPIS in a touch typing class in grade school (I did not, in fact, learn touch typing), but regrettably I don't remember what UTPLÅNA or any of the other peculiar keys were actually used for. It's probably something boring, like a bad translation of Delete.
+> I want to build a version of https://github.com/awslabs/amazon-dynamodb-lock-client in Rust, supporting both DynamoDB and DSQL. I really want a great formal verification story. But it seems Verus doesn’t work well with this kind of distributed thinking, and it’s not clear how to connect a Lean+Veil story to the Rust code reliably. Maybe https://hydro.run/ would help. Let’s start by brainstorming the approach to verification.
 
-Alas, I can't even remember if the keyboard was decent to type on. I'm sure it was a sturdy, efficient, government-approved piece of quality hardware, unlike the flimsy, glossy iPads used in education today.
+A bit of back-and-forth followed, but none of it requiring deep expertise beyond what most distributed systems developers could learn. But what you do need to be clear on is what problem you’re trying to solve. “Go build something” isn’t going to achieve what we need.
 
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-apple-mac128k.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-apple-mac128k.jpg)
+*Do you understand this code?* In a sense, yes. I understand the properties and assumptions, and understand the lease protocol well. In another sense, no. The Rust code is an implementation detail I haven’t read, and I don’t understand the details of how it works. In a deeper sense, I think I understand this project more deeply than most code I wrote, because I could focus on properties and assumptions (as I wrote about in [What does it mean to understand what we built?](https://brooker.co.za/blog/2026/11/16/understanding.html).
 
-### Macintosh 128k (1984)
+*Why Aeneas and not Verus?* Aeneas seemed like a better fit for this kind of code, while Verus seems like a better fit for things that do more low-level bits-and-byte work (especially with *unsafe*). I’m not 100% sure I made the right decision here, but I do like Aeneas’s approach.
 
-The first Mac keyboard was a minimalist affair: No function keys, no numpad, nothing. Unlike the Apple IIc and Apple IIgs, but exactly like the Apple Lisa, the Mac has no arrow keys at all - because who needs arrows when you've got a mouse?
+*What about bugs in the prover? Don’t people find Lean bugs all the time?* I’d recommend reading [Leo’s posts on this topic](https://leodemoura.github.io/blog/2026-8-24-postmortem-for-the-kernel-soundness-bug-hunt/) and learning about the [verified kernels](https://leodemoura.github.io/blog/2026-10-15-lean-now-ships-with-verified-kernels/). But there are risks here: Lean could be broken, Veil could be broken, Aeneas could be broken, our CPU could be broken, etc. If I was a mathematician, I’d be spending a bunch of time thinking about those things. But I’m an engineer, and so I get to do something much less absolute. I get to compare this to the past: is this a higher bar for correctness than what I could have achieved without these tools. The answer is unequivocally *yes*.
 
-Everybody, that's who, so those were added on later models.
-
-### Commodore PET 2001 (1977)
-
-When Commodore pivoted to computers, they were already in the business of manufacturing electronic calculators and sheet metal filing cabinets. Hence, the PET 2001 keyboard combines these two products into a tour de force of unprecedented typing comfort.
-
-The character graphics on the key legends are known as PETSCII, and followed along to both the VIC-20 and the immensely popular C64. Luckily, both of those machines were equipped with much better keyboards.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-atari130st.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-atari130st.jpg)
-
-### Atari ST (1985)
-
-The Atari ST line of computers is instantly recognizable by their slanted F keys, which admittedly look rather cool. The keyboard itself feels terribly mushy, and I personally don't enjoy typing on it at all.
-
-Layout-wise, the Model M era is starting to manifest, but there are some curious outliers to the right of the Return key, and Caps Lock has a particularly unique placement. The model depicted above is a never-released 130ST prototype, but the same layout was kept throughout Atari's ST line and its successors, up to and including their last computer, the Falcon 030 released in 1992.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-amiga-1000.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-amiga-1000.jpg)
-
-### Commodore Amiga 1000 (1985)
-
-The A1000 is the only Amiga model not to have the "inverted T" arrows. The clever compromise between Ctrl and Caps Lock was however kept on later models, although the numpad was changed into something more recognizable to modern users. The Caps Lock indicator LED is placed inside the actual Caps Lock key, a concept that was also kept on all subsequent models. This LED placement wasn't unique to the Amiga: among others, some Sun keyboards also have this feature.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-a1200.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-a1200.jpg)
-
-As can be seen on one of my Amigas above, all later Amiga models (from the 500 through to the 4000) had a layout more reminiscent of the Model M. This is the default keyboard for me, because it's what I grew up with. Consequently, I think it offers a great typing experience. Others might disagree, but the important thing is that it's better than the Atari ST's mush.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-amstrad-cpc472.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-amstrad-cpc472.jpg)
-
-### Amstrad CPC 472 (1984)
-
-The Amstrad CPC line of of home computers came in a wide variety of models, all of them with interesting designs. The 472 depicted above is a modified version of the 464, created to circumvent Spanish import tariffs. I've always liked this look, with RGB colours on black and a built-in cassette player. The layout seems fairly reasonable, except for the rather lengthy distance between the home row and the arrow keys.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-Spectravideo_SVI318-IgorClukas.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-Spectravideo_SVI318-IgorClukas.jpg)
-
-*Photo © Igor Clukas, CC BY 2.5*
-
-### Spectravideo SV-318 (1983)
-
-Spectravideo released a whole range of 8-bit home computers. This one probably has the worst keyboard of the lot, but on the other hand, it's got a built-in joystick in lieu of arrow keys. I'm not sure if I'd find it fun or tedious to use a joystick for text editing, but I'd be willing to give it a go.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-sony-hb-f1xd.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-sony-hb-f1xd.jpg)
-
-### Sony HitBit F1XD (1987)
-
-When it comes to futuristic computer designs, Japanese MSX machines are the best of the bunch. Look at all those LEDs and curious buttons! Look at the arrow keys, clearly designed with gaming in mind! Look at that cool splash of red on the floppy drive! LOOK, DAMNIT!
-
-Apparently the sliders - Speed Controller and Ren-Sha Turbo - are useful in games, since they provide slow motion and autofire functions, respectively.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-msx-al_amiah_ax-170.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-msx-al_amiah_ax-170.jpg)
-
-### Al-Amiah Sakhr AX-170 (1986)
-
-Al-Amiah was a Kuwaiti company importing MSX computers for resale on the Arabic market. This particular model was originally manufactured by Sanyo. Not quite as decked-out as the Sony F1XD, this design is still something out of the ordinary (and it's not cheating, because the the computer is the keyboard, and I decide the rules on my own website!). I can see Sony's HitBit above being used by some cyberpunk hero like Case in Neuromancer, whereas this slightly more corporate aesthetic would probably have been preferred by the Yakuza.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-nextcube3.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-nextcube3.jpg)
-
-### NeXT Cube (1990)
-
-NeXT is what Steve Jobs did after he'd been ousted from Apple in the 1980s. Although never very successful, both the hardware and OS were extremely good-looking and rather pleasant to use. The keyboard layout is a fairly standard affair, with the exception of specific keys for controlling power, volume and screen brightness. It's not visible in the picture, but the mouse is supposed to be plugged into the back of the keyboard.
-
-Typing-wise, I don't recall this keyboard being anything out of the ordinary: just a forgettable, decent, non-controversial experience.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-sunsparc5.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-sunsparc5.jpg)
-
-### Sun SPARCStation 5 (1994)
-
-Sun Microsystems produced an impressive variety of workstations, and probably almost as many keyboard models. This particular one is for the SPARCStation 5/10/20 range and like the NeXT keyboard above, it's got special keys for power, brightness and volume. Like the Amiga, it's got keys with internal LEDs, including Caps Lock. Most notable is perhaps the set of Sun-specific functions keys along the left edge, for Cut, Paste, Copy, Find, Undo and more. To my knowledge, Sun kept these special keys and dutifully manufactured their own keyboards even for their last SPARC workstation, the Ultra 45 released in 2007.
-
-I've always liked the overall aesthetic of Sun's mid-90s workstations, including the typography on the key legends. Their default CDE desktop config used the same font, carrying the design through the entire product. My recollection of these SPARCStation keyboards is that they were fairly mushy, but not unpleasantly so.
-
-[![](https://www.datagubbe.se/keycurcab/ed/mog-small/ed-sgi-indy-granite.jpg)](https://www.datagubbe.se/keycurcab/ed/mog-full/ed-sgi-indy-granite.jpg)
-
-### SGI Indy (1993)
-
-Apart from the speckled "granite" case and the SGI logo, this keyboard is indistinguishable from a bog standard, early 1990s PC keyboard: it's even got a completely normal PS/2 connector. This is what you'd get if you walked into Jeff's Computer Parts in 1993 and asked for a typing device for your new 486 back at the office. And, apparently, it's also what you got when buying a $10,000 UNIX workstation from one of the then hottest companies in Silicon Valley.
-
-For shame, SGI! This is supposed to be a cabinet of curiosities, not some branch office of Ernst and Young! Listen unc, you're lowkey NGMI if you keep this up, no cap.
-
-With that, I'm out. Until next time, take care and happy hacking!
-
-*Some of the photos on this page are taken by me. The rest are from around the net, and I've attributed the ones that were attributable.*
+*How do I learn to do this?* Try it. That’s the first step. Pick something you want to build, and work with your favorite coding agent to build it this way. If you want to know more about what we do at AWS, check out the S3 team’s [great pair](https://www.amazon.science/publications/using-lightweight-formal-methods-to-validate-a-key-value-storage-node-in-amazon-s3) [of papers](https://www.amazon.science/publications/validating-a-high-performance-cloud-object-store-with-lightweight-formal-methods) about applying formal methods to systems software. We did a survey in [2025](https://cacm.acm.org/practice/systems-correctness-practices-at-amazon-web-services/) and [2015](https://cacm.acm.org/research/how-amazon-web-services-uses-formal-methods/), but much of what we say there is a bit stale.

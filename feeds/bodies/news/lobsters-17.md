@@ -1,263 +1,92 @@
-I am pleased to announce the release of Hare 0.26.3 today. 🎉 This release
-includes numerous bug fixes and a handful of new features for the language and
-standard library. Let’s go over the highlights together.
-
-**Hare 0.26.3**
-
-*Note: we force-pushed a new version of the standard library tag after
-discovering a serious last-minute bug.*
-
-*Update: we had to do this twice. We are suitably embarassed.*
-
-This release does *not* include a companion hare-update release.
-
-*Hare 0.26.3 is compatible with version 1.3 of [qbe](https://c9x.me/compile/).*
-
-*New here? Hare is a systems programming language designed to be simple and
-robust, using a static type system, manual memory management, and a minimal
-runtime. You can learn about it [here](https://harelang.org/).*
-
-## Regarding the next release
-
-The next Hare release will include the “mutability overhaul”, which is expected
-to break virtually all Hare code. We will ship hare-update rules to make it
-easier to migrate affected code, but be aware that some manual intervention will
-still likely be required.
-
-## Release highlights
-
-- if..let expressions
-- More flexible Hare module configuration (hare.ini)
-- Improvements to match-like semantics
-- @defined expressions
-- X.509 support
-- statvfs and fstatvfs support
-- Multicast support for net::
+> **tl;dr** [tabnet](https://github.com/fzakaria/tabnet) is a private network
+> you join by opening a browser tab and leave by closing it. You sign in once
+> at the door, and after that every tab on the network knows who you are.
+> Try it at [tabnet.exe.xyz](https://tabnet.exe.xyz).
 
-### More flexible Hare module configuration (hare.ini)
-
-Hare’s simple tag-based system of organizing Hare modules has served us well for
-a long time, but it’s not flexible enough to comfortably handle a lot of
-different situations. To refresh your memory, Hare modules often look something
-like this:
-
-```
-mymodule/
-  +linux/
-    linux_impl.ha
-  +freebsd/
-    freebsd_impl.ha
-  utils+x86_64.ha
-  utils+aarch64.ha
-  portable.ha
-```
-
-Modules can still be organized like this by default, these are now “automatic”
-modules. However, if you want to fine-tune the module assembly process, you can
-now add a `hare.ini` file to your module root. Using this, you can:
-
-- Manually enumerate the source files for each build configuration
-- Define symbols based on the build configuration
-- Link to pkg-config dependencies or other libraries
-
-This should make it a lot easier to configure and re-use code targetting many
-different platform configurations. Here’s a (trimmed down) example of the rt::
-module from the standard library:
-
-```ini
-sources = abort.ha entry.ha initfini.ha u64tos.ha ensure.ha env.ha globals.ha
-sources = memfunc_ptr.ha memcpy.ha memmove.ha memset.ha strcmp.ha
-sources = hare.sc
-
-[+libc]
-def WITH_LIBC = true
-sources = libc/exit.ha libc/start.ha libc/malloc.ha
-
-[+libc -test]
-sources = libc/main.ha
-
-[+test]
-def WITH_TEST = true
-sources = test/main.ha
-
-# Included if no rules have been matched prior to this point:
-[^]
-sources = main.ha
-
-[-libc]
-sources = malloc.ha heap.ha exit.ha
-
-[+linux]
-sources = abort_posix.ha
-[+linux -libc]
-sources = start_sysv.ha alloc_mmap.ha
-[+linux +x86_64]
-sources = linux/x86_64/restore.s
-[+linux +x86_64 -libc]
-sources = linux/x86_64/start.s
-
-[+freebsd]
-sources = abort_posix.ha freebsd/brand.s
-[+freebsd -libc]
-sources = start_sysv.ha alloc_mmap.ha
-[+freebsd +x86_64 -libc]
-sources = freebsd/x86_64/start.s
+I remember reading the post on [The New Internet](https://tailscale.com/blog/new-internet)
+by [Avery Pennarun](https://apenwarr.ca/) co-founder and CEO of Tailscale and thinking
+please bring this idea to fruition.
 
-# ...continued...
-```
+> **Aside**
+> Tailscale is hands-down one of the few products I have used and immediately
+> felt like the experience was incredibly polished.<sup>[1](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:exe)</sup>
 
-Another example comes from hare-sdl3, which is simple:
+I loved the idea of bringing back LAN-style networking to the broader internet but I always
+wondered why it had to be so small and fragmented.
 
-```ini
-sources = *.ha
-dependencies = sdl3
-```
+As the *old Internet* has become incredibly commoditized, the appeal of a new Internet
+built upon its ashes appeals to me greatly.
 
-With this simple change, `hare build` will now automatically consult pkg-config
-for the necessary flags to link with SDL3, so one needn’t manually link to
-dependencies which are managed by an integration module.
+The increase of either paid *shills* or AI-generated content has given a lot of credibility
+to the [Dead Internet Theory](https://en.wikipedia.org/wiki/Dead_Internet_theory), priming
+us for the rebirth of a more authentic, user-driven internet.
 
-One can also handle weirder dependency configurations, like SDL2’s special
-snowflake pkg-config replacement:
+I am ready. Let me in and connect to this new network.
 
-```ini
-sources = *.ha
-libs = $(sdl2-config --libs)
-```
+We must make one sacrifice however to join this new network: our privacy at the door.
 
-For details on using hare.ini yourself, consult the new hare.ini(5) man page
-after updating Hare.
+I appreciate, use and acknowledge the usefulness of anonymous browsing and communication,
+but I am willing to trade that for the benefits of a more connected and user-driven network.
 
-### if..let expressions
+The beauty of having two Internets is that I can always go back to the original when I want
+to submerge myself in [4chan](https://www.4chan.org/)-style discussions and content.
 
-Consider the following match expressions:
+What if going back were as easy as closing a tab?
 
-```hare
-match (x) {
-case let x: int =>
-    // ...
-case => void;
-};
+Every overlay network, Tailscale included, I have used wants to be installed: a client, a daemon,
+or an app on my phone. It’s also pretty coarse generally, making my whole machine part of the network.
 
-match (x) {
-case let x: int =>
-    // ...
-case =>
-    // ...
-};
-```
+Where is the new Internet that was promised? You can join and create small [tailnets](https://tailscale.com/docs/concepts/what-is-tailscale)
+but you must be invited and it is a closed ecosystem by design.
 
-In these simple cases, where there’s only one meaningful branch, or one branch
-plus a catch-all, we have introduced the more concise “if..let” syntax. Both of
-these can be simplified thusly:
+Here is my vision for such a network: a single, overlay network that anyone can
+join by proving who they are at the door.
 
-```hare
-if (let x: int = x) {
-    // ...
-};
+In such a network, services would never need to implement their own authentication mechanisms.
+You have already logged in at the front door.
 
-if (let x: int = x) {
-    // ...
-} else {
-    // ...
-};
-```
+I built [https://tabnet.exe.xyz/](https://tabnet.exe.xyz/) a proof-of-concept for this idea.
 
-### Improvements to match-like semantics
+In tabnet the tab is the member. Open the page, sign in, and that one tab is
+on the network. Close it and you are off, and everything you were serving goes
+with you. The old Internet is one tab away.<sup>[2](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:ephemeral)</sup>
 
-We took advantage of the compiler refactoring necessary to support if..let to
-make more general improvements to “match-like” semantics throughout Hare – `is`
-and `as` expressions are now routed through the same codegen as match and
-if..let. The upside of this is that you can now, for example, use `as` on
-pointers:
+[![The sign-in page of tabnet. Under the heading "Sign in to join" are two buttons, "Sign in with GitHub" and "Sign in with exe.dev", each with a line under it saying what the other members will see: a GitHub username, or an email address.](https://fzakaria.com/assets/images/derived/tabnet-door-1404w.webp)](https://fzakaria.com/assets/images/tabnet-door.webp)
 
-```hare
-let x: (int | uint) = 10i;
-let y = &x as *int;
-```
+The site leverages Tailscale’s client compiled to WebAssembly to
+create a temporary network interface within the browser.
 
-### @defined expressions
+A few seconds after signing in, the tab has an address on the network
+and can communicate with other tabs.
 
-A simple improvement, as part of our research into expanding the compile-time
-features of Hare: `@defined(ident)` can be used to test if a given symbol is
-defined in the scope in which it appears.
+**Nothing is installed, and closing the tab leaves the network.**<sup>[3](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:account)</sup>
 
-### X.509 support
+The design is fairly simple and perhaps not overwhelmingly novel but I have not seen it used in this way before.
 
-The Hare standard library now includes the `crypto::x509` module – a big step
-forward in efforts towards Hare-native TLS support. This module provides
-certificate parsing and validation, and imports the system certificate store.
-It’s not entirely complete, currently lacking support for creating new
-certificates, and dealing with certificate revocation. Nonetheless it is a
-remarkable achievement from our resident crypto expert, Armin :)
+I am running a small [Headscale](https://headscale.net) instance on [exe.dev](https://exe.dev) to manage the [Wireguard](https://www.wireguard.com) network: hand-out keys to the tabs as they join.
 
-### statvfs and fstatvfs support
+In order to facilitate communication between tabs, the server is also acting as a relay for the packets,
+forwarding them between tabs that cannot connect directly due to browser limitations.<sup>[4](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:udp)</sup>
+The relay is Tailscale’s DERP server and the information proxied is encrypted end-to-end.
 
-The os:: module now supports statvfs and fstatvfs functions, which can be used
-to query filesystem statistics (e.g. number of inodes, mount path, etc).
+> **Aside**
+> The tabs are assigned IPv4 address from `100.64.0.0/10` which limits the number of tabs that can be on the network simultaneously to about 4 million.
+> Each tab also gets an IPv6 address from a /48, so a v6-only network removes this limitation.
 
-### Multicast support for net::
+If you are interested in the source code, you can find it on [GitHub](https://github.com/fzakaria/tabnet).
 
-The net:: module now offers support for joining and leaving multicast groups for
-IPv4 and IPv6.
+Is this proof-of-concept useful?
 
-## Breaking changes
+It definitely has some warts. Although the premise of authentication at the front-door is appealing,
+the current implementation puts a lot of trust onto the coordination server as it can give
+out false identities.<sup>[5](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:lock)</sup>
 
-Hare users may be impacted by the following breaking changes:
+But don’t let simple warts overshadow potential usefulness of the concept, and *fun*.
+LAN parties were fun. We are still allowed to have fun.
 
-**Splitting up rt::**
+Imagine the usefulness of this for ephemeral gatherings, where participants can quickly join a
+private network without any setup, share files, and communicate securely, all through their browser tabs.
 
-The low-level portions of the standard library have been split into three
-separate modules:
+I’m keen to see what other creative uses people come up with for this concept.
 
-- rt::: Hare runtime
-- sys::: syscalls and system declarations
-- arch::: architecture-specific support
-
-If your Hare code directly makes syscalls or otherwise digs into rt:: to get its
-work done, you may have to move your symbol references to the appropriate
-namespace.
-
-**types::c:: removals**
-
-The types::c:: module has removed `(u)int_least_t` and `(u)int_fast_t`.
-
-**debug::backtrace**
-
-This function now accepts an I/O handle to write backtraces to, rather than
-unconditionally writing them to os::stderr. It now returns errors as well.
-
-**shlex**
-
-shlex::quotestr can now return nomem.
-
-**strconv**
-
-String to integer conversion functions no longer accept a leading “+” symbol in
-the input.
-
-**hare::parse::doc**
-
-hare::parse::doc now requires the user to provision their own bufio::scanner for
-the input, rather than handling this itself.
-
-**fs::iter**
-
-fs::iter has been reworked to remove the `ftype` field, which is not
-consistently available on all filesystems or operating systems.
-`fs::dirent_type` is now available to retrieve the same information, falling
-back on stat if necessary.
-
-**crypto::blake2**
-
-crypto::blake2b has been renamed to crypto::blake (and blake2s support has been
-implemented in the same module).
-
-**bufio::newscanner_buf**
-
-`bufio::newscanner_static` has been renamed to `bufio::newscanner_buf`.
-
-**math::fenv**
-
-The math::fenv family of functions has been removed, as there is no way to
-concretely implement them without invoking undefined behavior.
+Check it out at [tabnet.exe.xyz](https://tabnet.exe.xyz). Try out the demo apps included and *have fun*.
