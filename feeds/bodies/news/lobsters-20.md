@@ -1,77 +1,153 @@
-When I first unboxed my ZX Spectrum Next Issue 2, or KS2 as most of us still call it, it felt a little like opening a time capsule. Except this was no relic. There was no yellowed keyboard rescued from an attic, no temperamental machine bought from a car boot sale and crossed fingers when the power went on. This was a brand-new Spectrum.
+i have been incredibly fortunate enough to maintain [nmrs](https://github.com/freedesktop-rs/nmrs), a rust library for talking to networkmanager over d-bus. this past july it became the [networking backend for cosmic settings](https://github.com/pop-os/cosmic-settings/pull/2068) on pop!_os.
 
-That still feels slightly ridiculous in the best possible way. The **ZX Spectrum Next** takes something inseparable from the early 1980s and somehow makes it feel active again. Not preserved, not recreated for display, but alive.
+not long after it was merged in, someone opened [this issue](https://github.com/pop-os/cosmic-settings/issues/2108):
 
-Owning the KS2 has been a joy because every time I switch it on there is a little of that old Speccy excitement, only without pretending nothing has changed in more than forty years. The Next keeps the personality and quirks that made the Spectrum interesting, then gives developers room to do things that would once have looked absurd.
+> WireGuard import: IPv4 DNS/Address octets stored in reversed byte order (e.g. 10.2.0.1 → 1.0.2.10)
 
-That is the clever bit. It does not feel like somebody rebuilt an old computer because nostalgia sells. It feels like somebody asked what the Spectrum might have become if people had simply refused to stop developing it.
+the idea here is that when you import a wireguard config from something like proton or mullvad, the tunnel comes up and the handshake succeeds, but dns doesn’t resolve. in essence, the user would be under the impression that there’s no internet.
 
-## One Spectrum, rather more than one computer
+the obvious first step was to see what `nmcli` did with the same file, which the reporter graciously did:
 
-The FPGA at the heart of the Next is a huge part of the appeal. Alternative cores can make the hardware behave like other machines, turning the computer on your desk into a route into parts of computing history that once sat on opposite sides of playground arguments.
+```
+$ nmcli connection import type wireguard file wg-DE-742.conf
+$ nmcli -g ipv4.dns connection show wg-DE-742
+10.2.0.1
 
-Issue 3 pushes that idea much further. Its larger FPGA gives the project considerably more room for alternative cores, moving the Next beyond the idea of being simply an upgraded Spectrum and further towards becoming a wider retro-computing platform.
+$ nmcli -g ipv4.dns connection show <cosmic-created>
+1.0.2.10
+```
 
-The SAM Coupé is perhaps the most fitting example. Often remembered as the machine that might have carried the Spectrum idea forward at the end of the 1980s, the SAM never found the audience its ambitions deserved. Seeing it represented on the Next feels like an oddly satisfying bit of computing history folding back on itself.
+alright, so networkmanager was fine, which meant the bug was in nmrs. (despite the issue title, the interface address was never affected, only dns.)
 
-![](https://www.spritefountain.com/wp-content/uploads/2026/08/coupe.webp)
+## the problem child
 
-Then there is the Commodore 64. Spectrum versus C64 was once serious playground business, despite how absurd that sentence sounds now. The idea of switching between the two on the same modern machine feels wonderfully wrong. Decades of arguments reduced to a menu option.
+this is the code in nmrs that set the dns servers on a connection:
 
-The Amstrad CPC belongs in that conversation too. Spectrum, Commodore and Amstrad defined a huge part of British 8-bit gaming between them, and being able to explore those different approaches from one FPGA machine makes the Next more interesting than a souped-up Speccy alone.
+```
+pub fn ipv4_dns(mut self, servers: Vec<Ipv4Addr>) -> Self {
+    let dns_u32: Vec<u32> = servers.into_iter().map(u32::from).collect();
 
-That does not mean every machine anyone has ever loved is suddenly guaranteed to appear. Atari ST and Amiga support remain the sort of possibilities it is fun to imagine rather than features I would buy a Next expecting. I grew up with an Atari ST and later an Atari Falcon, so of course the thought appeals to me, but speculation is not the same thing as a feature list.
+    if let Some(ipv4) = self.settings.get_mut("ipv4") {
+        ipv4.insert("dns", Value::from(dns_u32));
+    }
+    self
+}
+```
 
-## The old games are only half the point
+networkmanager wants an array of `u32` and i have an `Ipv4Addr`. [`std`](https://doc.rust-lang.org/std/net/struct.Ipv4Addr.html#impl-From%3CIpv4Addr%3E-for-u32) has a `From` impl for exactly that! so that’s what got used.
 
-Retro gaming has never meant pretending games stopped improving sometime around 1992. Modern games can be extraordinary. What keeps pulling me back to older machines is something else: immediacy, constraints and the ingenious things developers did when there was almost no hardware to waste.
+yet, the [networkmanager docs](https://networkmanager.dev/docs/api/latest/settings-ipv4.html) describe `ipv4.dns` as:
 
-*Head over Heels* remains a perfect example. It is an 8-bit game with an ambition that still feels enormous, full of interconnected rooms, characters and ideas that made the Spectrum seem capable of far more than its specifications suggested. Playing it on the Next is nostalgic, obviously, but it is also a reminder that clever design tends to age rather better than technology.
+> Array of IP addresses of DNS servers (as network-byte-order integers)
 
-![](https://www.spritefountain.com/wp-content/uploads/2026/08/hoh.webp)
+and the [rust docs](https://doc.rust-lang.org/std/net/struct.Ipv4Addr.html#impl-From%3CIpv4Addr%3E-for-u32) for `u32::from(Ipv4Addr)` say:
 
-The more interesting part of the Next, though, is that I do not have to stop with the classics.
+> Uses `Ipv4Addr::to_bits` to convert an IPv4 address to a host byte order `u32`.
 
-Games such as *O*, *Black & White*, *Knight Knight* and *Captain Square Jaw* are a huge part of why the machine feels genuinely alive. They are not historical curiosities being rediscovered. They exist because developers still look at Spectrum-style hardware and see things worth making.
+one can quickly see that those two descriptions don’t agree! i couldn’t blame myself for missing it, because the number you get back looks right (to be frank, i did not even think about this edge case).
 
-That changes the relationship with the machine completely. A real 1980s Spectrum inevitably carries its history with it. The Next has that history too, but it also has anticipation. There are still new games to play, demos to watch and programmers finding increasingly unreasonable things to make the hardware do.
+10.2.0.1 becomes 0x0A020001: 0A is 10, 02 is 2, 00 is 0, 01 is 1, all in order. so even after the report, i sort of had to stew in this mess. it was extremely confusing.
 
-Some Next software can look astonishingly removed from what most of us once thought a Spectrum could manage. That does not magically turn it into an Amiga or Atari ST, nor does it need to. It shows what happens when decades of accumulated knowledge meet an architecture whose limits were once treated as fixed.
+the problem is that networkmanager never reads it as a number. it reads the *four bytes that number is stored as*, one at a time, and expects them to be the octets in order. a little-endian machine stores the lowest byte first, so 0x0A020001 sits in memory backwards:
 
-## The community is the machine
+```
+address          10.2.0.1
+u32::from        0x0A020001
+bytes in memory  01 00 02 0a
+nm reads         1.0.2.10
+```
 
-The thing I love most about the ZX Spectrum Next is not really the specification sheet. It is why the machine exists at all.
+## from_ne_bytes
 
-This is hardware born from people caring far too much about a computer from 1982. I mean that entirely as a compliment. Engineers, developers, artists and players decided the Spectrum still had somewhere to go and then did the difficult bit of actually building it.
+the [fix](https://github.com/freedesktop-rs/nmrs/pull/519) is to build the integer from the octets directly:
 
-That care is visible in the finished KS2. It does not feel like a novelty computer designed to be photographed beside an old cassette case. It feels polished and deliberate while still leaving room for firmware, new software and community projects to keep changing what it can do.
+```
+let dns_u32: Vec<u32> = servers
+    .into_iter()
+    .map(|server| u32::from_ne_bytes(server.octets()))
+    .collect();
+```
 
-That is also what connects it most strongly to the original Spectrum. Sinclair’s machine put a programmable computer into an extraordinary number of ordinary homes. The interesting question was never simply how powerful it was. It was what somebody might decide to make with it.
+i used `from_ne_bytes` over `from_le_bytes` or a `swap_bytes()` on purpose. d-bus carries the integer *value* across intact no matter what the endianness of either side is. the reinterpretation as bytes happens inside networkmanager, and networkmanager is on the same machine as nmrs. so the byte order that really matters is whatever the local machine’s is.
+i figure that `from_le_bytes` would fix x86 machines and produce the same bug for anyone on a big-endian one.<sup>[1](https://cachebag.sh/journal/palindrome/#user-content-fn-1)</sup>
 
-The Next understands that.
+## my exercise in hubris
 
-## A future built from an old idea
+that line had been in nmrs since december of 2025, and the tests covering it passed for seven months. this is one of them:
 
-Issue 3 makes the future of the project even more intriguing. A larger FPGA and more space for alternative cores move the Next further towards being a platform for retro computing rather than one upgraded Spectrum with a particularly ambitious feature list.
+```
+#[test]
+fn configures_ipv4_dns() {
+    let dns: Vec<Ipv4Addr> = vec!["8.8.8.8".parse().unwrap(), "1.1.1.1".parse().unwrap()];
+    let settings = ConnectionBuilder::new("802-3-ethernet", "eth0")
+        .ipv4_auto()
+        .ipv4_dns(dns.clone())
+        .build();
 
-I still enjoy imagining where that might eventually lead. An Atari ST core would make me grin. An Amiga core would probably consume an irresponsible amount of my time. Neither is something I need in order to justify the machine, though.
+    let ipv4 = settings.get("ipv4").unwrap();
+    let value = ipv4.get("dns").unwrap();
+    assert_eq!(value.value_signature().to_string(), "au");
+    assert_eq!(
+        value,
+        &Value::from(dns.into_iter().map(u32::from).collect::<Vec<_>>())
+    );
+}
+```
 
-The fun is that the Next encourages that kind of thinking in the first place.
+i confidently [merged this](https://github.com/freedesktop-rs/nmrs/commit/b3f250e9b8e5c060b6c068bafa053f19fb21eb73) in without thinking twice about it. in earnest, much of the work being done around the time was fueled by my newfound excitement with claude code.
 
-My KS2 already does what I wanted it to do. It plays the Spectrum games I grew up with, gives me new Spectrum games to play and lets developers explore ideas that would have seemed ridiculous when the original rubber-key machine appeared.
+but i can’t imagine this would have been caught early on regardless, because:
 
-Anything beyond that is a bonus.
+- the assertion calls `u32::from`, which is the exact call under test. this checks that the function is equal to itself.
+- `8.8.8.8` reversed is `8.8.8.8`. `1.1.1.1` reversed is `1.1.1.1`. so even if i had hand-written the expected bytes, the test would have passed in either byte order.
 
-## More than nostalgia
+i think this is also why nobody reported it for so long. i can’t imagine many people are questioning the legitimacy of `1.1.1.1`, `8.8.8.8`, `9.9.9.9` and even `1.0.0.1` as valid dns addresses. perhaps the happenstance that `10.2.0.1` (which i guess is a bit easier to recognize as not being a palindrome?) led someone to notice this bug.
 
-The ZX Spectrum Next works because it does not ask the Spectrum to remain frozen in 1982.
+(i actually think this bug was noticed because i finally found a downstream project with enough users that could point it out as quick as they did. i have been the unabashed reviewer/author of this entire project’s code and haven’t had much of an opportunity to get a second pair of eyes at any point during its development aside from the occasional soulless parrot (LLMs)).
 
-It respects where the machine came from, right down to the strange pull of loading an old favourite, but it also accepts that preservation becomes far more interesting when people are still creating.
+anyway, the rewritten test decodes the payload the way networkmanager would, instead of re-running my own conversion, and uses addresses that aren’t symmetric:
 
-That is why the Next belongs so naturally on SpriteFountain. Retro gaming never actually stopped. Old machines keep acquiring new software, new hardware, new communities and occasionally entirely new versions of themselves.
+```
+fn decode_ipv4_dns(value: &Value<'_>) -> Vec<Ipv4Addr> {
+    <Vec<u32>>::try_from(value.try_clone().unwrap())
+        .unwrap()
+        .into_iter()
+        .map(|raw| Ipv4Addr::from(raw.to_ne_bytes()))
+        .collect()
+}
+```
 
-The Speccy is one of the best examples.
+and there’s a second one that pins the literal wire value, so the test doesn’t depend on any conversion i wrote:
 
-More than forty years after the original ZX Spectrum appeared, people are still programming for it, rebuilding it, arguing about it and asking what it might do next.
+```
+#[test]
+#[cfg(target_endian = "little")]
+fn ipv4_dns_uses_network_byte_order() {
+    let settings = ConnectionBuilder::new("802-3-ethernet", "eth0")
+        .ipv4_auto()
+        .ipv4_dns(vec!["10.2.0.1".parse().unwrap()])
+        .build();
 
-I cannot think of a better legacy than that.
+    let raw = <Vec<u32>>::try_from(settings["ipv4"].get("dns").unwrap().try_clone().unwrap())
+        .unwrap();
+
+    assert_eq!(raw, vec![0x0100_020A]);
+    assert_ne!(raw, vec![u32::from(Ipv4Addr::new(10, 2, 0, 1))]);
+}
+```
+
+## fin
+
+thanks to [rockschtar](https://github.com/rockschtar) for an issue that was basically a diagnosis.
+
+write better tests. have someone review your code.
+
+i guess it was inevitable that i would find myself wanting to make another entry. i thought about writing it around my current career prospects, or marrying my beautiful wife, or talking about how much [AI has ruined our lives again](https://cachebag.sh/journal/theuths-bargain/).
+
+i am glad that instead i chose to talk about this silly bug i dealt with a few months ago.
+
+thanks!
+
+## Footnotes
+
+1. writing this, i realize that `ipv4.dns` is deprecated in favor of the string-based `dns-data` and nmrs still writes the legacy one. perhaps that is the real long-term fix… [↩](https://cachebag.sh/journal/palindrome/#user-content-fnref-1)

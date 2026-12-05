@@ -1,37 +1,45 @@
-If you've been following the Internet lately, I'm sure you've noticed
-the recent chatter [1] about mathematical advances via AI that might
-impact cryptographic security. I wanted to email you all to let you
-know that the WireGuard Project is aware of this, and is actively
-charting a path forward.
+Hey everyone, we are [Scrumplex](https://github.com/Scrumplex) and [yayayayaka](https://github.com/yayayayaka), the release managers of the newest release of NixOS. We are very proud to announce the public availability of NixOS 26.11 “Zokor”.
 
-Firstly, it seems this is as good of a time as any to mention that
-WireGuard has a 256-bit pre-shared key option. If you have the ability
-to use this, and you're worried about the implications of the various
-advances being made, you might consider using it. If you can actually
-pre-share a key over a secure offline means, the security of the
-WireGuard protocol comes down to breaking that 256-bit ChaCha20 key,
-which isn't going to happen, rather than any asymmetric primitive. If
-you can't pre-share a key like that, you can run a variety of PQ key
-exchanges (which I suppose now has come to implicitly stand in for,
-"primitives that are not yet broken by AI"), or multiple of such key
-exchanges combined, through an established WireGuard tunnel, and then
-pop the result into the pre-shared key slot. I believe some VPN
-providers are already doing this. These are both good solutions as
-things stand now.
+NixOS is a Linux distribution. Its underlying package repository Nixpkgs can also be used on other Linux systems and macOS with the Nix package manager.
 
-Moving forward, I've already begun investigating updating the protocol
-for a WireGuard v2. This is not an invitation to "let's all design it
-in a mailing list thread" or something. Rather, this is to inform you
-that things are in the works. As you know, WireGuard is designed
-around "versioned crypto." It seems like as things are broken, and we
-need to roll out new primitives and new ideas, being able to increment
-the version when needed is a good thing. When things are broken (well,
-hopefully before things are broken), we'll roll out new software, just
-like every other software issue that gets fixed.
+This release will receive bugfixes and security updates for seven months (up until 2027-06-30).
+The old release 26.05 “Yarara” is now officially deprecated and will reach its end-of-life and stop receiving security updates after 2026-12-31.
 
-I should be frank though - it is certainly challenging (though
-hopefully not impossible) to come up with something really elegant
-that preserves all the properties we know and love about WireGuard,
-using the current crop of PQ crypto primitives. ECC was really in an
-ergonomic sweet spot, which we'll have to move on from. But so it
-goes. Cryptanalytic progress moves forward, and so will WireGuard.
+The 26.11 release was made possible due to the efforts of **3348** contributors, who authored **73910** commits since the previous release.
+
+## Highlights
+
+Our vast and routinely maintained set of packages has also been updated. This release of Nixpkgs
+
+- Added 8486 new packages
+- Updated 23965 existing packages
+- Removed 3098 outdated packages, in an effort to keep the package set maintainable and secure.
+
+In addition to packages from Nixpkgs, the NixOS Linux distribution also features composable configuration modules and integration tests for distributed systems.
+This release of NixOS
+
+- Added 135 new modules and 2276 configuration options
+- Removed 36 outdated modules and 759 configuration options.
+
+### GNOME 51
+
+GNOME has been updated to version 51 “A Coruña”, improving graphics technologies and performance. Refer to the [release notes](https://release.gnome.org/51) for more details.
+
+### C compilers
+
+GCC has been updated to version 16. LLVM remains at version 21.
+
+## Special Thanks
+
+We want to personally thank
+
+- raf and Ross George for editorializing the release notes
+- Yohann Boniface for the release logo
+- The NixOS infrastructure team for their dutiful tending to our build infrastructure
+- The Nixpkgs staging team for supporting our staging cycles and the patient fixing of many build errors.
+
+We also want to thank all contributors who made this release possible!
+
+## Reflections and closing
+
+We are grateful for the opportunity to support the community as release managers and to learn about and participate in the release process. Seeing all the contributors working in their area of the project to improve it has been an exciting experience. We would like to thank everyone in the community for that. We are looking forward to the next release, NixOS 27.05 “Axolotl”.

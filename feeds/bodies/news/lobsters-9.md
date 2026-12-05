@@ -1,875 +1,498 @@
-<small>
-Copyright © 2009-2014 Luaj.org.
-Freely available under the terms of the
-[Luaj license](http://sourceforge.net/dbimage.php?id=196142).
-</small>
-
-[introduction](http://luaj.org/luaj/3.0/README.html#1)
-·
-[examples](http://luaj.org/luaj/3.0/README.html#2)
-·
-[concepts](http://luaj.org/luaj/3.0/README.html#3)
-·
-[libraries](http://luaj.org/luaj/3.0/README.html#4)
-·
-[luaj api](http://luaj.org/luaj/3.0/README.html#5)
-·
-[parser](http://luaj.org/luaj/3.0/README.html#6)
-·
-[building](http://luaj.org/luaj/3.0/README.html#7)
-·
-[downloads](http://luaj.org/luaj/3.0/README.html#8)
-·
-[release notes](http://luaj.org/luaj/3.0/README.html#9)
- ====================================================================== 
-
-1 - Introduction
-Goals of Luaj
-Luaj is a lua interpreter based on the 5.2.x version of lua with the following goals in mind:
-
-Java-centric implementation of lua vm built to leverage standard Java features.
-Lightweight, high performance execution of lua. 
-Multi-platform to be able to run on JME, JSE, or JEE environments. 
-Complete set of libraries and tools for integration into real-world projects.
-Dependable due to sufficient unit testing of vm and library features. 
-
-Luaj version and Lua Versions
-Luaj 3.0.x
-Support for lua 5.2.x features:
-
-_ENV environments model.
-yield from pcall or metatags.
-Bitwise operator library.
-
-It also includes miscellaneous improvements over luaj 2.0.x:
-
-Better thread safety.
-More compatible table behavior.
-Better coroutine-related garbage collection. 
-Maven integration.
-Better debug reporting when using closures.
-Line numbers in parse syntax tree.
-
-Luaj 2.0.x
-Support for lua 5.1.x features, plus:
-
-Support for compiling lua source code into Java source code.
-Support for compiling lua bytecode directly into Java bytecode.
-Stackless vm design centered around dynamically typed objects.
-Good alignment with C API (see [names.csv](http://luaj.org/luaj/3.0/names.csv) for details)
-Implementation of weak keys and values, and all metatags. 
-
-Luaj 1.0.x
-Support for most lua 5.1.x features.
-
-Performance
-Good performance is a major goal of luaj.  
-The following table provides measured execution times on a subset of benchmarks from 
-[the computer language benchmarks game](http://shootout.alioth.debian.org/)  
-in comparison with the standard C distribution. 
-
-Project
-Version
-Mode
-
-Benchmark execution time (sec)
-
-Language
-Sample command
-
-*binarytrees 15*
-*fannkuch 10*
-*nbody 1e6*
-*nsieve 9*
-
-luaj
-3.0
--b (luajc)
-2.980
-5.073
-16.794
-11.274
-Java
-java -cp luaj-jse-3.0.1.jar;bcel-5.2.jar lua **-b** fannkuch.lua 10
-
--n (interpreted)
-12.838
-23.290
-36.894
-15.163
-
-java -cp luaj-jse-3.0.1.jar lua -n fannkuch.lua 10
-
-lua
-5.1.4
-
-17.637
-16.044
-15.201
-5.477
-C
-lua fannkuch.lua 10
-
-jill
-1.0.1
-
-44.512
-54.630
-72.172
-20.779
-Java
-
-kahlua
-1.0
-jse
-22.963
-63.277
-68.223
-21.529
-Java
-
-mochalua
-1.0
-
-50.457
-70.368
-82.868
-41.262
-Java
-
-Luaj in interpreted mode performs well for the benchmarks, and even better when 
-the lua-to-java-bytecode (luajc) compiler is used, 
-and actually executes *faster* than C-based lua in some cases.  
-It is also faster than Java-lua implementations Jill, Kahlua, and Mochalua for all benchmarks tested.  
-
-2 - Examples
-Run a lua script in Java SE
-
-From the main distribution directory line type:
-
-	java -cp lib/luaj-jse-3.0.1.jar lua examples/lua/hello.lua
-
-You should see the following output:
-
-	hello, world
-
-To see how luaj can be used to acccess most Java API's including swing, try:
-
-	java -cp lib/luaj-jse-3.0.1.jar lua examples/lua/swingapp.lua
-
-Links to sources:
-	[examples/lua/hello.lua](http://luaj.org/luaj/3.0/examples/lua/hello.lua)
-	[examples/lua/swingapp.lua](http://luaj.org/luaj/3.0/examples/lua/swingapp.lua)
-
-Compile lua source to lua bytecode
-
-From the main distribution directory line type:
-
-	java -cp lib/luaj-jse-3.0.1.jar luac examples/lua/hello.lua
-	java -cp lib/luaj-jse-3.0.1.jar lua luac.out
-
-The compiled output "luac.out" is lua bytecode and should run and produce the same result.
-
-Compile lua source or bytecode to java bytecode
-
-Luaj can compile lua sources or binaries directly to java bytecode if the bcel library is on the class path. From the main distribution directory line type:
-
-	ant bcel-lib
-	java -cp "lib/luaj-jse-3.0.1.jar;lib/bcel-5.2.jar" luajc -s examples/lua -d . hello.lua
-	java -cp "lib/luaj-jse-3.0.1.jar;." lua -l hello
-
-The output *hello.class* is Java bytecode, should run and produce the same result.
-There is no runtime dependency on the bcel library, 
-but the compiled classes must be in the class path at runtime, unless runtime jit-compiling via luajc and bcel are desired (see later sections).
-
-Lua scripts can also be run directly in this mode without precompiling using the *lua* command with the ***-b*** option and providing the *bcel* library in the class path:
-
-	java -cp "lib/luaj-jse-3.0.1.jar;lib/bcel-5.2.jar" lua -b examples/lua/hello.lua
-
-Run a script in a Java Application
-
-A simple hello, world example in luaj is:
-
-	import org.luaj.vm2.*;
-	import org.luaj.vm2.lib.jse.*;
-
-	Globals globals = JsePlatform.standardGlobals();
-	LuaValue chunk = globals.load("print 'hello, world'");
-	chunk.call();
-
-Loading from a file is done via Globals.loadFile():
-
-	LuaValue chunk = globals.loadfile("examples/lua/hello.lua");
-
-Chunks can also be loaded from a `Reader` as text source
-
-	chunk = globals.load(new StringReader("print 'hello, world'"), "main.lua");
-
-or an InputStream to be loaded as text source "t", or binary lua file "b":
-
-	chunk = globals.load(new FileInputSStream("examples/lua/hello.lua"), "main.lua", "bt"));
-
-A simple example may be found in
-
-	[examples/jse/SampleJseMain.java](http://luaj.org/luaj/3.0/examples/jse/SampleJseMain.java)
-
-You must include the library **lib/luaj-jse-3.0.1.jar** in your class path.
-
-Run a script in a MIDlet
-
-For MIDlets the *JmePlatform* is used instead:
-
-	import org.luaj.vm2.*;
-	import org.luaj.vm2.lib.jme.*;
-
-	Globals globals = JmePlatform.standardGlobals();
-	LuaValue chunk = globals.loadfile("examples/lua/hello.lua");
-	chunk.call();
-
-The file must be a resource within within the midlet jar for the loader to find it.
-Any files included via *require()* must also be part of the midlet resources.
-
-A simple example may be found in
-
-	[examples/jme/SampleMIDlet.java](http://luaj.org/luaj/3.0/examples/jme/SampleMIDlet.java)
-
-You must include the library **lib/luaj-jme-3.0.1.jar** in your midlet jar.
-
-An ant script to build and run the midlet is in
-
-	[build-midlet.xml](http://luaj.org/luaj/3.0/build-midlet.xml)
-
-You must install the wireless toolkit and define *WTK_HOME* for this script to work. 
-
-Run a script using JSR-223 Dynamic Scripting
-
-The standard use of JSR-223 scripting engines may be used:
-
-	ScriptEngineManager mgr = new ScriptEngineManager();
-	ScriptEngine e = mgr.getEngineByName("luaj");
-	e.put("x", 25);
-	e.eval("y = math.sqrt(x)");
-	System.out.println( "y="+e.get("y") );
-
-You can also look up the engine by language "lua" or mimetypes "text/lua" or "application/lua".
-
-All standard aspects of script engines including compiled statements are supported.
-
-You must include the library **lib/luaj-jse-3.0.1.jar** in your class path.
-
-A working example may be found in
-
-	[examples/jse/ScriptEngineSample.java](http://luaj.org/luaj/3.0/examples/jse/ScriptEngineSample.java)
-
-To compile and run it using Java 1.6 or higher:
-
-	javac -cp lib/luaj-jse-3.0.1.jar examples/jse/ScriptEngineSample.java
-	java -cp "lib/luaj-jse-3.0.1.jar;examples/jse" ScriptEngineSample
-
-Excluding the lua bytecode compiler
-
-By default, the compiler is included whenever *standardGlobals()* or *debugGlobals()* are called.  
-Without a compiler, files can still be executed, but they must be compiled elsewhere beforehand.
-The "luac" utility is provided in the jse jar for this purpose, or a standard lua compiler can be used.  
-
-To exclude the lua-to-lua-bytecode compiler, do not call 
-*standardGlobals()* or *debugGlobals()* 
-but instead initialize globals with including only those libraries 
-that are needed and omitting the line:
-
-	org.luaj.vm2.compiler.LuaC.install(globals);
-
-Including the LuaJC lua-bytecode-to-Java-bytecode compiler
-
-To compile from lua to Java bytecode for all lua loaded at runtime, 
-install the LuaJC compiler into a *globals* object use:
-
-	org.luaj.vm2.jse.luajc.LuaJC.install(globals);
-
-This will compile all lua bytecode into Java bytecode, regardless of if they are loaded as
-lua source or lua binary files.
-
-The requires *bcel* to be on the class path, and the ClassLoader of JSE or CDC.  
-
-3 - Concepts
-Globals
-The old notion of platform has been replaced with creation of globals.  
-The  [Globals](http://luaj.org/luaj/3.0/api/org/luaj/vm2/Globals.html)
-class holds global state needed for executing closures as well as providing 
-convenience functions for compiling and loading scripts.
-
-Platform
-To simplify construction of Globals, and encapsulate differences needed to support 
-the diverse family of Java runtimes, luaj uses a Platform notion.  
-Typically, a platform is used to construct a Globals, which is then provided as a global 
-environment for client scripts.
-
-JsePlatform
-The [JsePlatform](http://luaj.org/luaj/3.0/api/org/luaj/vm2/lib/jse/JsePlatform.html) 
-class can be used as a factory for globals in a typical Java SE application. 
-All standard libraries are included, as well as the luajava library. 
-The default search path is the current directory,
-and the math operations include all those supported by Java SE.
-
-Android
-
-Android applications should use the JsePlatform, and can include the [Luajava](http://luaj.org/luaj/3.0/README.html#luajava) library 
-to simplify access to underlying Android APIs.  
-A specialized Globals.finder should be provided to find scripts and data for loading.
-See [examples/android/src/android/LuajView](http://luaj.org/luaj/3.0/examples/android/src/android/LuajView)
-for an example that loads from the "res" Android project directory.
-The ant build script is [examples/android/build.xml](http://luaj.org/luaj/3.0/examples/android/build.xml).  
-
-Applet
-
-Applets in browsers should use the JsePlatform.  The permissions model in applets is 
-highly restrictive, so a specialization of the [Luajava](http://luaj.org/luaj/3.0/README.html#luajava) library must be used that 
-uses default class loading.  This is illustrated in the sample Applet 
-[examples/jse/SampleApplet.java](http://luaj.org/luaj/3.0/examples/jse/SampleApplet.java), 
-which can be built using [build-applet.xml](http://luaj.org/luaj/3.0/build-applet.xml).
-
-JmePlatform
-The [JmePlatform](http://luaj.org/luaj/3.0/api/org/luaj/vm2/lib/jme/JmePlatform.html) 
-class can be used to set up the basic environment for a Java ME application.
-The default search path is limited to the jar resources,
-and the math operations are limited to those supported by Java ME.
-All libraries are included except luajava, and the os, io, and math libraries are 
-limited to those functions that can be supported on that platform.
-
-MIDlet
-
-MIDlets require the JmePlatform.  
-The JME platform has several limitations which carry over to luaj.
-In particular Globals.finder is overridden to load as resources, so scripts should be 
-colocated with class files in the MIDlet jar file.  [Luajava](http://luaj.org/luaj/3.0/README.html#luajava) cannot be used.
-Camples code is in  
-[examples/jme/SampleMIDlet.java](http://luaj.org/luaj/3.0/examples/jme/SampleMIDlet.java), 
-which can be built using [build-midlet.xml](http://luaj.org/luaj/3.0/build-midlet.xml).
-
-Thread Safety
-
-Luaj 3.0 can be run in multiple threads, with the following restrictions:
-
-Each thread created by client code must be given its own, distinct Globals instance
-Each thread must not be allowed to access Globals from other threads
-Metatables for Number, String, Thread, Function, Boolean, and and Nil 
- are shared and therefore should not be mutated once lua code is running in any thread.
-
-For an example of loading allocating per-thread Globals and invoking scripts in 
-multiple threads see [examples/jse/SampleMultiThreaded.java](http://luaj.org/luaj/3.0/examples/jse/SampleMultiThreaded.java)
-
-As an alternative, the JSR-223 scripting interface can be used, and should always provide a separate Globals instance 
-per script engine instance by using a ThreadLocal internally.  
-
-Sandboxing
-Lua and luaj are allow for easy sandboxing of scripts in a server environment.
-
-Considerations include
-
-The *debug* and *luajava* library give unfettered access to the luaj vm and java vm so can be abused
-Portions of the *os*, *io*, and *coroutine* libraries are prone to abuse 
-Rogue scripts may need to be throttled or killed
-Shared metatables (string, booleans, etc.) need to be made read-only or isolated via class loaders
-such as [LuajClassLoader](http://luaj.org/luaj/3.0/api/org/luaj/vm2/server/LuajClassLoader.html)
-
-Luaj provides sample code covering various approaches:
-
-[examples/jse/SampleSandboxed.java](http://luaj.org/luaj/3.0/examples/jse/SampleSandboxed.java)
-A java sandbox that limits libraries, limits bytecodes per script, and makes shared tables read-only
-[examples/jse/samplesandboxed.lua](http://luaj.org/luaj/3.0/examples/lua/samplesandboxed.lua)
-A lua sandbox that limits librares,limits bytecodes per script, and makes shared tables read-only
-[examples/jse/SampleUsingClassLoader.java](http://luaj.org/luaj/3.0/examples/jse/SampleUsingClassLoader.java)
-A heavier but strong sandbox where each script gets its own class loader and a full private luaj implementation
-
-4 - Libraries
-Standard Libraries
-
-Libraries are coded to closely match the behavior specified in 
-See [standard lua documentation](http://www.lua.org/manual/5.1/) for details on the library API's
-
-The following libraries are loaded by both *JsePlatform.standardGlobals()* and *JmePlatform.standardGlobals()*:
-	base
-	bit32
-	coroutine
-	io
-	math
-	os
-	package
-	string
-	table
-
-The *JsePlatform.standardGlobals()* globals also include:
-	luajava 
-
-The *JsePlatform.debugGlobals()* and *JsePlatform.debugGlobals()* functions produce globals that include:
-	debug
-
-I/O Library
-The implementation of the *io* library differs by platform owing to platform limitations.
-
-The *JmePlatform.standardGlobals()* instantiated the io library *io* in 
-
-	src/jme/org/luaj/vm2/lib/jme/JmeIoLib.java
-
-The *JsePlatform.standardGlobals()* includes support for random access and is in 
-
-	src/jse/org/luaj/vm2/lib/jse/JseIoLib.java
-
-OS Library
-The implementation of the *os* library also differs per platform.
-
-The basic *os* library implementation us used by *JmePlatform* and is in:
-
-	src/core/org/luaj/lib/OsLib.java
-
-A richer version for use by *JsePlatform* is : 
-
-	src/jse/org/luaj/vm2/lib/jse/JseOsLib.java
-
-Time is a represented as number of seconds since the epoch, 
-and locales are not implemented.
-
-Coroutine Library
-The *coroutine* library is implemented using one JavaThread per coroutine.   
-This allows *coroutine.yield()* can be called from anywhere, 
-as with the yield-from-anywhere patch in C-based lua. 
-
-Luaj uses WeakReferences and the OrphanedThread error to ensure that coroutines that are no longer referenced 
-are properly garbage collected.  For thread safety, OrphanedThread should not be caught by Java code.  
-See [LuaThread](http://luaj.org/luaj/3.0/api/org/luaj/vm2/LuaThread.html)
-and [OrphanedThread](http://luaj.org/luaj/3.0/api/org/luaj/vm2/OrphanedThread.html)
-javadoc for details.  The sample code in [examples/jse/CollectingOrphanedCoroutines.java](http://luaj.org/luaj/3.0/examples/jse/CollectingOrphanedCoroutines.java)
-provides working examples.
-
-Debug Library
-The *debug* library is not included by default by 
-*JmePlatform.standardGlobals()* or *JsePlatform.standardGlobsls()* .
-
-The functions *JmePlatform.debugGlobals()* and *JsePlatform.debugGlobsls()* 
-create globals that contain the debug library in addition to the other standard libraries. 
-
-To install dynamically from lua use java-class-based require::
-
-	require 'org.luaj.vm2.lib.DebugLib'
-
-The *lua* command line utility includes the *debug* library by default.
-
-The Luajava Library
-The *JsePlatform.standardGlobals()* includes the *luajava* library, which simplifies binding to Java classes and methods.  
-It is patterned after the original [luajava project](http://www.keplerproject.org/luajava/).
-
-The following lua script will open a swing frame on Java SE:
-
-	jframe = luajava.bindClass( "javax.swing.JFrame" )
-	frame = luajava.newInstance( "javax.swing.JFrame", "Texts" );
-	frame:setDefaultCloseOperation(jframe.EXIT_ON_CLOSE)
-	frame:setSize(300,400)
-	frame:setVisible(true)
-
-See a longer sample in *examples/lua/swingapp.lua* for details, including a simple animation loop, rendering graphics, mouse and key handling, and image loading. 
-Or try running it using: 
-
-	java -cp lib/luaj-jse-3.0.1.jar lua examples/lua/swingapp.lua
-
-The Java ME platform does not include this library, and it cannot be made to work because of the lack of a reflection API in Java ME. 
-
-The *lua* connand line tool includes *luajava*. 
-
-5 - LuaJ API
-API Javadoc
-The javadoc for the main classes in the LuaJ API are on line at
-
-	 [http://luaj.org/luaj/3.0/api](http://luaj.org/luaj/3.0/api/index.html)
-
-You can also build a local version from sources using 
-
-	 ant doc
-
-LuaValue and Varargs
-All lua value manipulation is now organized around 
-[LuaValue](http://luaj.org/luaj/3.0/api/org/luaj/vm2/LuaValue.html)
-which exposes the majority of interfaces used for lua computation.  
-
-	 [org.luaj.vm2.LuaValue](http://luaj.org/luaj/3.0/api/org/luaj/vm2/LuaValue.html)
-
-Common Functions
-*LuaValue* exposes functions for each of the operations in LuaJ.  
-Some commonly used functions and constants include:
-
-	call();               // invoke the function with no arguments
-	call(LuaValue arg1);  // call the function with 1 argument
-	invoke(Varargs arg);  // call the function with variable arguments, variable return values
-	get(int index);       // get a table entry using an integer key
-	get(LuaValue key);    // get a table entry using an arbitrary key, may be a LuaInteger
-	rawget(int index);    // raw get without metatable calls
-	valueOf(int i);       // return LuaValue corresponding to an integer
-	valueOf(String s);    // return LuaValue corresponding to a String
-	toint();              // return value as a Java int
-	tojstring();          // return value as a Java String
-	isnil();              // is the value nil
-	NIL;                  // the value nil
-	NONE;                 // a Varargs instance with no values	 
-
-Varargs
-The interface [Varargs](http://luaj.org/luaj/3.0/api/org/luaj/vm2/Varargs.html) provides an abstraction for 
-both a variable argument list and multiple return values.  
-For convenience, *LuaValue* implements *Varargs* so a single value can be supplied anywhere 
-variable arguments are expected.      
-
-	 [org.luaj.vm2.Varargs](http://luaj.org/luaj/3.0/api/org/luaj/vm2/Varargs.html)
-
-Common Functions
-*Varargs* exposes functions for accessing elements, and coercing them to specific types:
-
-	narg();                 // return number of arguments
-	arg1();                 // return the first argument
-	arg(int n);             // return the nth argument
-	isnil(int n);           // true if the nth argument is nil
-	checktable(int n);      // return table or throw error
-	optlong(int n,long d);  // return n if a long, d if no argument, or error if not a long
-
-See the [Varargs](http://luaj.org/luaj/3.0/api/org/luaj/vm2/Varargs.html) API for a complete list.
-
-LibFunction
-The simplest way to implement a function is to choose a base class based on the number of arguments to the function.
-LuaJ provides 5 base classes for this purpose, depending if the function has 0, 1, 2, 3 or variable arguments, 
-and if it provide multiple return values.   
-
-	 [org.luaj.vm2.lib.ZeroArgFunction](http://luaj.org/luaj/3.0/api/org/luaj/vm2/lib/ZeroArgFunction.html)
-	 [org.luaj.vm2.lib.OneArgFunction](http://luaj.org/luaj/3.0/api/org/luaj/vm2/lib/OneArgFunction.html)
-	 [org.luaj.vm2.lib.TwoArgFunction](http://luaj.org/luaj/3.0/api/org/luaj/vm2/lib/TwoArgFunction.html)
-	 [org.luaj.vm2.lib.ThreeArgFunction](http://luaj.org/luaj/3.0/api/org/luaj/vm2/lib/ThreeArgFunction.html)
-	 [org.luaj.vm2.lib.VarArgFunction](http://luaj.org/luaj/3.0/api/org/luaj/vm2/lib/VarArgFunction.html)
-
-Each of these functions has an abstract method that must be implemented, 
-and argument fixup is done automatically by the classes as each Java function is invoked.
-
-An example of a function with no arguments but a useful return value might be:
-
-	pubic class hostname extends ZeroArgFunction {
-		public LuaValue call() {
-			return valueOf(java.net.InetAddress.getLocalHost().getHostName());
-		}
-	}
-
-The value *env* is the environment of the function, and is normally supplied 
-by the instantiating object whenever default loading is used. 
-
-Calling this function from lua could be done by:
-
-	local hostname = require( 'hostname' )
-
-while calling this function from Java would look like:
-
-	new hostname().call();
-
-Note that in both the lua and Java case, extra arguments will be ignored, and the function will be called.  
-Also, no virtual machine instance is necessary to call the function. 
-To allow for arguments, or return multiple values, extend one of the other base classes. 
-
-Libraries of Java Functions
-When require() is called, it will first attempt to load the module as a Java class that implements LuaFunction.  
-To succeed, the following requirements must be met:
-
-The class must be on the class path with name, *modname*.
-The class must have a public default constructor.
-The class must inherit from LuaFunction.
-
-If luaj can find a class that meets these critera, it will instantiate it, cast it to *LuaFunction* 
-then call() the instance with two arguments: 
-the *modname* used in the call to require(), and the environment for that function.  
-The Java may use these values however it wishes. A typical case is to create named functions 
-in the environment that can be called from lua. 
-
-A complete example of Java code for a simple toy library is in [examples/jse/hyperbolic.java](http://luaj.org/luaj/3.0/examples/jse/hyperbolic.java)
-
-import org.luaj.vm2.LuaValue;
-import org.luaj.vm2.lib.*;
-
-public class hyperbolic extends TwoArgFunction {
-
-	public hyperbolic() {}
-
-	public LuaValue call(LuaValue modname, LuaValue env) {
-		LuaValue library = tableOf();
-		library.set( "sinh", new sinh() );
-		library.set( "cosh", new cosh() );
-		env.set( "hyperbolic", library );
-		return library;
-	}
-
-	static class sinh extends OneArgFunction {
-		public LuaValue call(LuaValue x) {
-			return LuaValue.valueOf(Math.sinh(x.checkdouble()));
-		}
-	}
-
-	static class cosh extends OneArgFunction {
-		public LuaValue call(LuaValue x) {
-			return LuaValue.valueOf(Math.cosh(x.checkdouble()));
-		}
-	}
-}
-
-In this case the call to require invokes the library itself to initialize it.  The library implementation 
-puts entries into a table, and stores this table in the environment.
-
-The lua script used to load and test it is in [examples/lua/hyperbolicapp.lua](http://luaj.org/luaj/3.0/examples/lua/hyperbolicapp.lua)
-
-	require 'hyperbolic'
-
-	print('hyperbolic', hyperbolic)
-	print('hyperbolic.sinh', hyperbolic.sinh)
-	print('hyperbolic.cosh', hyperbolic.cosh)
-
-	print('sinh(0.5)', hyperbolic.sinh(0.5))
-	print('cosh(0.5)', hyperbolic.cosh(0.5))
-
-For this example to work the code in *hyperbolic.java* must be compiled and put on the class path.
-
-Closures
-Closures still exist in this framework, but are optional, and are only used to implement lua bytecode execution, 
-and is generally not directly manipulated by the user of luaj.
-
-See the [org.luaj.vm2.LuaClosure](http://luaj.org/luaj/3.0/api/org/luaj/vm2/LuaClosure.html) 
-javadoc for details on using that class directly. 
-
-6 - Parser
-Javacc Grammar
-A Javacc grammar was developed to simplify the creation of Java-based parsers for the lua language.
-The grammar is specified for [javacc version 5.0](https://javacc.dev.java.net/) because that tool generates standalone 
-parsers that do not require a separate runtime.     
-
-A plain undecorated grammer that can be used for validation is available in 
-[grammar/Lua52.jj](http://luaj.org/luaj/3.0/grammar/Lua52.jj)
-while a grammar that generates a typed parse tree is in 
-[grammar/LuaParser.jj](http://luaj.org/luaj/3.0/grammar/LuaParser.jj)
-Creating a Parse Tree from Lua Source
-The default lu compiler does a single-pass compile of lua source to lua bytecode, so no explicit parse tree is produced.  
-
-To simplify the creation of abstract syntax trees from lua sources, the LuaParser class is generated as part of the JME build.  
-To use it, provide an input stream, and invoke the root generator, which will return a Chunk if the file is valid, 
-or throw a ParseException if there is a syntax error.
-
-For example, to parse a file and print all variable names, use code like:
-
-	try {
-		String file = "main.lua";
-		LuaParser parser = new LuaParser(new FileInputStream(file));
-		Chunk chunk = parser.Chunk();
-		chunk.accept( new Visitor() {
-			public void visit(Exp.NameExp exp) {
-				System.out.println("Name in use: "+exp.name.name
-					+" line "+exp.beginLine
-					+" col "+exp.beginColumn);
-			}
-		} );
-	} catch ( ParseException e ) {
-		System.out.println("parse failed: " + e.getMessage() + "\n"
-			+ "Token Image: '" + e.currentToken.image + "'\n"
-			+ "Location: " + e.currentToken.beginLine + ":" + e.currentToken.beginColumn 
-			         + "-" + e.currentToken.endLine + "," + e.currentToken.endColumn);
-	}
-
-An example that prints locations of all function definitions in a file may be found in
-
-	[examples/jse/SampleParser.java](http://luaj.org/luaj/3.0/examples/jse/SampleParser.java)
-
-See the [org.luaj.vm2.ast package](http://luaj.org/luaj/3.0/api/org/luaj/vm2/ast/package-summary.html) javadoc for the API relating to the syntax tree that is produced. 
-
-7 - Building and Testing
-Maven integration
-The main jar files are now deployed in the maven central repository.  To use them in your maven-based project, list them as a dependency:
-
-For JSE projects, add this dependency for the luaj-jse jar:
-
-   <dependency>
-      <groupId>org.luaj</groupId>
-      <artifactId>luaj-jse</artifactId>
-      <version>3.0.1</version>
-   </dependency>	
-
-while for JME projects, use the luaj-jme jar:
-
-   <dependency>
-      <groupId>org.luaj</groupId>
-      <artifactId>luaj-jme</artifactId>
-      <version>3.0.1</version>
-   </dependency>	
-
-An example skelton maven pom file for a skeleton project is in 
-
-	[examples/maven/pom.xml](http://luaj.org/luaj/3.0/examples/maven/pom.xml)
-
-Building the jars
-An ant file is included in the root directory which builds the libraries by default.
-
-Other targets exist for creating distribution file an measuring code coverage of unit tests.
-
-Unit tests
-
-The main luaj JUnit tests are organized into a JUnit 3 suite:
-
-	test/junit/org/luaj/vm2/AllTests.lua
-
-Unit test scripts can be found in these locations
-
-	test/lua/*.lua
-	test/lua/errors/*.lua
-	test/lua/perf/*.lua
-	test/lua/luaj3.0.1-tests.zip
-
-Code coverage
-
-A build script for running unit tests and producing code coverage statistics is in 
-
-	[build-coverage.xml](http://luaj.org/luaj/3.0/build-coverage.xml)
-
-It relies on the cobertura code coverage library.
-
-8 - Downloads
-Downloads and Project Pages
-Downloads for all version available on SourceForge or LuaForge.  
-Sources are hosted on SourceForge and available via sourceforge.net    
-
-	[SourceForge Luaj Project Page](http://luaj.sourceforge.net/)
-	[SourceForge Luaj Download Area](http://sourceforge.net/project/platformdownload.php?group_id=197627)
-
-The jar files may also be downloaded from the maven central repository, see [Maven Integration](http://luaj.org/luaj/3.0/README.html#maven).
-
-Files are no longer hosted at LuaForge.
-
-9 - Release Notes
-Main Changes by Version
-
-  **2.0**
-Initial release of 2.0 version 
-
-  **2.0.1**
-Improve correctness of singleton construction related to static initialization 
-Fix nan-related error in constant folding logic that was failing on some JVMs 
-JSR-223 fixes: add META-INF/services entry in jse jar, improve bindings implementation 
-
-  **2.0.2**
-JSR-223 bindings change: non Java-primitives will now be passed as LuaValue 
-JSR-223 enhancement: allow both ".lua" and "lua" as extensions in getScriptEngine() 
-JSR-223 fix: use system class loader to support using luaj as JRE extension 
-Improve selection logic when binding to overloaded functions using luajava
-Enhance javadoc, put it [in distribution](http://luaj.org/luaj/3.0/docs/api/index.html) 
-and at [http://luaj.sourceforge.net/api/2.0/](http://luaj.sourceforge.net/api/2.0/index.html)
-Major refactor of luajava type coercion logic, improve method selection.
-Add lib/luaj-sources-2.0.2.jar for easier integration into an IDE such as Netbeans 
-  **2.0.3**
-Improve coroutine state logic including let unreferenced coroutines be garbage collected 
-Fix lua command vararg values passed into main script to match what is in global arg table 
-Add arithmetic metatag processing when left hand side is a number and right hand side has metatable 
-Fix load(func) when mutiple string fragments are supplied by calls to func 
-Allow access to public members of private inner classes where possible 
-Turn on error reporting in LuaParser so line numbers ar available in ParseException 
-Improve compatibility of table.remove() 
-Disallow base library setfenv() calls on Java functions 
-  **3.0**
-Convert internal and external API's to match lua 5.2.x environment changes 
-Add bit32 library 
-Add explicit Globals object to manage global state, especially to imrpove thread safety 
-Drop support for lua source to java surce (lua2java) in favor of direct java bytecode output (luajc) 
-Remove compatibility functions like table.getn(), table.maxn(), table.foreach(), and math.log10() 
-Add ability to create runnable jar file from lua script with sample build file build-app.xml 
-Supply environment as second argument to LibFunction when loading via require() 
-Fix bug 3597515 memory leak due to string caching by simplifying caching logic.
-Fix bug 3565008 so that short substrings are backed by short arrays.
-Fix bug 3495802 to return correct offset of substrings from string.find().
-Add artifacts to Maven central repository.
-Limit pluggable scripting to use compatible bindings and contexts, implement redirection.
-Fix bug that didn't read package.path from environment.
-Fix pluggable scripting engine lookup, simplify implementation, and add unit tests.
-Coerce script engine eval() return values to Java.
-Fix Lua to Java coercion directly on Java classes.
-Fix Globals.load() to call the library with an empty modname and the globals as the environment.
-Fix hash codes of double.
-Fix bug in luajava overload resolution.
-Fix luastring bug where parsing did not check for overflow.
-Fix luastring bug where circular dependency randomly caused NullPointerException.
-Major refactor of table implementation.
-Improved behavior of next() (fixes issue #7).
-Existing tables can now be made weak (fixes issue #16).
-More compatible allocation of table entries in array vs. hash (fixes issue #8).
-Fix os.time() to return a number of seconds instead of milliseconds.
-Implement formatting with os.date(), and table argument for os.time().
-LuaValue.checkfunction() now returns LuaFunction.
-Refactor APIs related to compiling and loading scripts to provide methods on Globals.
-Add API to compile from Readers as well as InputStreams.
-Add optional -c encoding flag to lua, luac, and luajc tools to control source encoding.
-Let errors thrown in debug hooks bubble up to the running coroutine.
-Make error message handler function in xpcall per-thread instead of per-globals.
-Establish "org.luaj.debug" and "org.luaj.luajc" system properties to configure scripting engine.
-Add sample code for Android Application that uses luaj.
-Add sample code for Applet that uses luaj.
-Fix balanced match for empty string (fixes issue #23).
-Pass user-supplied ScriptContext to script engine evaluation (fixes issue #21).
-Autoflush and encode written bytes in script contexts (fixes issue #20).
-Rename Globals.FINDER to Globals.finder.
-Fix bug in Globals.UTF8Stream affecting loading from Readers (fixes issue #24).
-Add buffered input for compiling and loading of scripts.
-In CoerceJavaToLua.coerse(), coerce byte[] to LuaString (fixes issue #31).
-In CoerceJavaToLua.coerse(), coerce LuaValue to same value (fixes issue #29).
-Fix line number reporting in debug stack traces (fixes issue #30).
-  **3.0.1**
-Fix __len metatag processing for tables.
-Add fallback to __lt when pocessing __le metatag.
-Convert anonymous classes to inner classes (gradle build support).
-Allow error() function to pass any lua object including non-strings.
-Fix string backing ownership issue when compiling many scripts.
-Make LuaC compile state explicit and improve factoring.
-Add sample build.gradle file for Android example.
-collectgarbage() now behaves same as collectgarbage("collect") (fixes issue #41).
-Allow access to Java inner classes using lua field syntax (fixes issue #40).
-List keyeq() and keyindex() methods as abstract on LuaTable.Entry (issue #37).
-Fix return value for table.remove() and table.insert() (fixes issue #39)
-Fix aliasing issue for some multiple assignments from varargs return values (fixes issue #38)
-Let os.getenv() return System.getenv() values first for JSE, then fall back to properties (fixes issue #25)
-Improve garbage collection of orphaned coroutines when yielding from debug hook functions (fixes issue #32).
-LuaScriptEngineFactory.getScriptEngine() now returns new instance of LuaScriptEngine for each call.
-Fix os.date("*t") to return hour in 24 hour format (fixes issue #45)
-Add SampleSandboxed.java example code to illustrate sandboxing techniques in Java.
-Add samplesandboxed.lua example code to illustrate sandboxing techniques in lua.
-Add CollectingOrphanedCoroutines.java example code to show how to deal with orphaned lua threads.
-Add LuajClassLoader.java and Launcher.java to simplify loading via custom class loader.
-Add SampleUsingClassLoader.java example code to demonstrate loading using custom class loader.
-Make shared string metatable an actual metatable.
-Add sample code that illustrates techniques in creating sandboxed environments.
-Add convenience methods to Global to load string scripts with custom environment.
-Move online docs to [http://luaj.org/luaj/3.0/api/](http://luaj.org/luaj/3.0/api/index.html)
-Fix os.time() conversions for pm times.
-
-Known Issues
-Limitations
-
-debug code may not be completely removed by some obfuscators
-tail calls are not tracked in debug information
-mixing different versions of luaj in the same java vm is not supported
-values associated with weak keys may linger longer than expected
-behavior of luaj when a SecurityManager is used has not been fully characterized
-negative zero is treated as identical to integer value zero throughout luaj
-lua compiled into java bytecode using luajc cannot use string.dump() or xpcall()
-number formatting with string.format() is not supported
-shared metatables for string, bool, etc are shared across Globals instances in the same class loader
-orphaned threads will not be collected unless garbage collection is run and sufficient time elapses
-
-File Character Encoding
-Source files can be considered encoded in UTF-8 or ISO-8859-1 and results should be as expected, 
-with literal string contianing quoted characters compiling to the same byte sequences as the input. 
-
-For a non ASCII-compatible encoding such as EBSDIC, however, there are restrictions:
-
-supplying a Reader to Globals.load() is preferred over InputStream variants
-using FileReader or InputStreamReader to get the default OS encoding should work in most cases
-string literals with quoted characters may not produce the expected values in generated code
-command-line tools lua, luac, and luajc will require *-c Cp037* to specify the encoding
-
-These restrictions are mainly a side effect of how the language is defined as allowing byte literals
-within literal strings in source files.
-
-Code that is generated on the fly within lua and compiled with lua's *load()* function 
-should work as expected, since these strings will never be represented with the 
-host's native character encoding.
+# Gnuxie & Draupnir: Capitulation Address. Jetzt erst recht! Realise Software for Social Need
+
+## Capitulation
+
+Draupnir was a social and political mission to keep openly federating
+Matrix rooms free from abuse with a tool that is foremost considerate
+about who is using it and who it is used against. I did this at great
+personal cost to myself, cost that was paid in different dimensions. I
+also did this without the support of the Matrix.org foundation, and
+for much of the project's history I did this in defiant opposition to
+some of its figureheads.<sup>[1](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.1)</sup> Working on Draupnir now feels
+overwhelming to me. And each time I've tried to get back involved, bad
+feelings escalate like a dull tinnitus drone that winds up being
+wholly intolerable.
+
+To continue to work on Draupnir would be degrading and would risk the
+infliction of further damage on to myself. We were able to hold the
+obligation of protecting the open federation with responsibility, but
+as time went on and structural problems remained unsolved, signals for
+me to move on increased in number, and I struggled to let go. I became
+a broken mare who pushed too hard and would not to give up. I have
+been searching for a graceful resolve for this situation for over a
+year. And now I am unable to find one. I can no longer lead
+Draupnir. I cannot continue to neither develop or maintain it, and I
+cannot bear further responsibility for its future. I capitulate.<sup>[2](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.2)</sup>
+
+Draupnir was a personal responsibility, and it could not become a
+professional responsibility because Draupnir did not become an
+institution capable of sustaining the beings responsible for it.
+
+## Why working on Draupnir now feels so overwhelming
+
+Draupnir provides essential infrastructure to the open federation, it
+is really important work and how it is handled has huge consequences
+for the Matrix project as a whole. Draupnir remains the most
+significant safety-related project and is a major dependency of the
+floss projects that do have a public presence on Matrix.
+
+The project has faced many difficulties, and I have made many mistakes
+of my own. But what made work entirely unbearable was the way the
+project was treated by those responsible for the technical direction
+of Matrix.
+
+Draupnir was not treated as a serious stakeholder in the development
+of the protocol, despite being essential infrastructure for a majority
+of the open federation.<sup>[4](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.4)</sup> And this mattered in a lot of ways, but
+the handling of project Hydra brought this issue to a head. For
+context, project Hydra is a three phase project aiming to improve the
+security of the Matrix protocol that necessitates invasive fundamental
+changes to the room model. We were not included in the initial embargo
+for phase one, circa summer 2025, and when we raised a security issue
+post-disclosure, we were not included or even informed of the
+subsequent work to resolve it.
+
+It should be noted at this point that changes to the Matrix
+specification are made through "Matrix Spec Changes", and that the MSC
+process is at odds with iterative engineering practice that we would
+otherwise expect. An MSC is effectively a waterfall artefact where
+fundametnal assumptions and design decisions are made before wider
+review. And by the time a proposal is complete, new information about
+the problem is treated as some kind of objection to be resolved
+retroactively rather than, duh, new information about a problem and an
+opportunity to rethink. Of course, the entire process is wrong, but
+being unable to change that, early collaboration is extremely
+important in the MSC process. Being invited to review an almost
+complete proposal is not a substitute for participating in its design
+and creation.
+
+A major part of Hydra is to change public keys and identity. These
+changes were first publicly proposed in [MSC4243](https://github.com/matrix-org/matrix-spec-proposals/pull/4243) during early
+Autumn 2025,<sup>[5](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.5)</sup> concerns that we raised in the MSC about its
+undersight in protecting public rooms were dismissed. We had to write
+an entire proposal of our own ([MSC4345](https://github.com/matrix-org/matrix-spec-proposals/pull/4345)), something that took
+weeks of work, for our concerns to be taken seriously. When our
+concerns were acknowledged, Element wanted to create an MSC that
+derived from both [MSC4243](https://github.com/matrix-org/matrix-spec-proposals/pull/4243) and [MSC4345](https://github.com/matrix-org/matrix-spec-proposals/pull/4345). I desperately
+and repeatedly sought collaboration on the MSC, appealing to both the
+author and to members of the SCT. The subsequent MSC was then produced
+without my involvement despite my requests to collaborate, I was sent
+a link to the completed MSC, and my own contribution to the problem
+space was downlplayed.<sup>[6](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.6)</sup> I vehemently refuse to read this MSC and
+identify if there are issues with it.<sup>[7](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.7)</sup>
+
+Through Draupnir I've ended up in a position where I am a responsible
+party for safety in the open federation, and it is not formally
+recognised. Regardless of whether I was included in desinging these
+changes, the responsibility for their consequences would still land on
+me and the project. We would have to adapt Draupnir to the new room
+versions, understand the security assumptions, and ensure that the
+communities depending on us could continue to operate safely. But I
+was excluded from the development of changes that would fundamentally
+affect my ability to carry out this responsibility.
+
+I don't feel like I can express just how significant this is, and just
+how long this has gone on for. There is an absoloute arrogance in
+assuming that people responsible for these changes can anticipate the
+problems that need to be solved without involving those who are
+responsible for dealing with them in the fallout. The initial proposal
+of [MSC4243](https://github.com/matrix-org/matrix-spec-proposals/pull/4243) advocated for a doomsday scenario that would have
+made the minting of new identities for abusive accounts considerably
+easier and without the ownership of a domain name. The assumption that
+the consequences of fundamental changes to the room model can be
+adequately understood without involving the beings who have to protect
+communities from abuse is fucking extraordinary. And Matrix's
+technical leadership are still deriving proposals this way.
+
+This isn't even about the hypothetical screwing of the Draupnir
+Project. In October 2026, the security issue I had reported after the
+Hydra phase one embargo, which we were excluded from, had been
+referenced in changes to Synapse that actually broke Draupnir's
+ability to handle invitations. I had already raised concerns about the
+relevant MSC a year earlier, and I thought things were going to be
+fixed in a specific way that wouldn't break anything. For once I
+decided not to be a cynical pessimist, and left it alone. Only to
+discover a year later that Draupnir was broken, with no
+straightforward fix except to refactor the way events are ingressed
+into Draupnir.
+
+I stopped intentionally to take the time to myself what I could have
+been doing differently, like y'know what was my own mistake in this?
+But I realise that keeping one eye open on every MSC to prevent this
+shit from happening is just unreasonable. And I shouldn't have to feel
+like I'm being trampled on ALL OF THE TIME. Yet here I was again, left
+responsible for the consequences of decisions I trusted that I
+shouldn't have, concerning a security issue that I reported in the
+fricking first place that they didn't bother to even talk to me about
+because they obviously knew everything already. Frick.
+
+This moment really was the final straw. I was already kind of
+depressed as shit and burnt out but like, mare, what the fuck. I
+couldn't actually be made to care anymore because I felt actually
+fucking powerless now. And [this](https://github.com/the-draupnir-project/Draupnir/issues/1192#issuecomment-6190730727) is when I realised that I just
+couldn't do this anymore.
+
+And all of this would come while we were already struggling to make
+Matrix safer within the current room versions, and realise our
+ambitions and plans to address that. We had a vision for what Draupnir
+would become and how to make the open federation safer. It was
+expected of me to accomodate for the consequences I had been denied
+the opportunity to maningfully influence or be consulted on, while
+essential work remained unfinished, and we were freeing an enormous
+burden from their shoulders.
+
+It's clear to me now that all of this treatement is unfortunately an
+ordinary part of the culture surrounding Matrix's technical
+development. The exclusion of contributors, the unwillingness of
+figureheads to collaborate, and the lack of recognition for other
+beings' work is not seen as failure but instead how things are
+done. And I have many friends who have experienced this first paw.
+
+Draupnir's success has contributed, and still contributes immeasurably
+to the credibility to Matrix itself, and by association the people
+responsible for its direction. And because of these experiences I now
+see working on Draupnir, and Matrix in general, as working to the
+direct benefit of people who do not respect me or value my
+contributions. They might still see the work as useful, they might
+even enjoy me as a personality, but my participation as a peer is not
+wanted, and regardless of their intentions they continue to make my
+work considerably harder. They continue to benefit from what I have
+built even after I am no longer able to work on it. And I have worked
+on Matrix with all my heart becasue I believe in it. But I can no
+longer sacrifice my dignity and wellbeing for a project whose
+direction is decided by people who treat me this way.<sup>[8](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.8)</sup>
+
+## FLOSS Projects Are Organisations
+
+> By private firms, I mean firms that organise production through
+> private ownership and control of capital, regardless of whether they
+> are profitable and can accumulate more of it. An enterprise that
+> orbits a venture commune is still a capitalist firm because it still
+> organises production through wage labour and market exchange, even
+> though its capital is held in common rather than privately owned and
+> controlled.
+
+It may have been possible for Draupnir to have continued in defiance
+of this treatment, and to some degree, the project was always acting
+in defiance of treatment of this kind.<sup>[9](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.9)</sup> I think the biggest help
+would have been to reject the handling of Draupnir as only a *software
+artefact* and embrace the project as a social one a lot sooner.
+
+We were already an organisation responsible for identifying and
+triaging the needs of open Matrix communities, and producing software
+to keep their spaces free from abuse. But we didn't conciously
+recognise this until much later, or that we already were an
+organisation fulfilling social need. So we didn't take ourselves
+seriously enough to reach out and organise the communities depending
+on us, who we were already delivering for. We didn't feel important
+enough to formally develop the relationships that already existed.<sup>[12](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.12)</sup> And
+what we could have done is made distribution a checkpoint through
+which we could establish these relationships, and organise the
+funding, labour, and participation necessary to sustain and reproduce
+the work of the project.
+
+We should have also operated our own deployments and gone further to
+take control of community management on Matrix end to end. Fulfilling
+our mission depended on homeservers, clients, and the protocol itself,
+whose development we left to other organisations. We've shown how some
+of those organisations were not acting responsibly towards community
+safety, and their decisions were fundamentally compromising our
+ability to fulfil our mission. With the resources to act
+independently, we could have taken responsibility for keeping
+communities safe regardless of these organisations, and in the worst
+case by literally forking the room model if we had to, or migrating
+them to another ecosystem entirely that didn't have all this
+baggage.<sup>[13](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.13)</sup>
+
+But even then, we might not have been able to organise the resources
+necessary to continue. But at least the communities that depend upon
+draupnir could have confronted this problem together, rather than it
+being something that I've been left to carry personally.
+
+Too many software projects either neglect or struggle to rise to both
+of these responsibilities because of this culture of handling software
+projects as only artefacts. As projects acquire dependents, they
+acquire relationships and responsibilities whose significance often
+are unrecognised, but are hugely influencial and demanding in the
+project's priorities. Furthermore, continuitiy of the project through
+open governance is scarcely considered beyond the freedom to modify
+and fork.
+
+## The FLOSS Organisations We Have Are Inadequate
+
+Even when FLOSS projects do recognise themselves as organisations,
+they limit their responsibilities to the software artefacts that they
+produce, rather than organising everything necessary to fulfil the
+social need that led them to produce those artefacts in the first
+place.
+
+The MIT-AI Group, the GNU Project, the Free Software Foundation, the
+Debian Project, and the Open Source Initiative have all shaped the
+ideas and culture of FLOSS. In the expression of their fundamental
+ideas they mainly refer to software as a frozen artefact, disjoint to
+any being or organisation that produces the artefact. And equally
+FLOSS contributors frequently treat the maintenance of software
+artefacts as the end itself, maintaining artefacts becomes the purpose
+of the work, with little ambition to organise around the social needs
+that the software is supposed to fulfill. And what the software could
+do for other beings.
+
+The GNU Project was Stallman's reaction to the collapse of the MIT-AI
+Group, and was centred on the freedom to use, modify, and share
+*software artefacts*, rather than the material conditions necessary to
+sustain the communities producing them. The social need that the
+project needed to fulfill was for beings to be able to use computers
+within the principles of *free software*. But the GNU Project never
+secured the independent resources that were neccesary to deliver and
+sustain software freedom in the project's own terms and original
+ambition. That opportunity was left to other organisations, who would
+fundamentally compromise the project's independence in organising the
+production necessary to deliver software freedom. Private firms like
+Cygnus took on the work and accumulated the capital from doing so,
+quickly becoming responsible for sustaining most of the GNU Toolchain
+themselves.<sup>[14](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.14)</sup>
+
+The GNU Project became *software productive infrastructure* for the
+private firms that came to control the project's own
+reproduction.<sup>[15](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.15)</sup> And it is through the GNU Project's utility as
+*software productive infrastructure* that it became the important and
+influential software that we know it by today. The parts of GNU (and
+later GNU/Linux) that capitalists needed found the resources to
+flourish, while the work of delivering a high-quality operating system
+that respected everycreature's freedom was left behind. Its original
+mission was never fulfilled with anything like the same ambition,
+precisely because material security was left as an open opportunity.
+
+The Matrix Foundation organises the development of an instant
+messaging protocol, but the social need that the project needed to
+fulfill was for beings to be able to communicate with each other
+privately, and with control over their data and communities. This
+requires clients, homeservers, moderation, support, and the
+orgnisations to sustain that infrastructure. Yet the work in
+fulfilling the explicit social mission of the project, along with the
+opportunity to accumulate capital from doing so, is left to private
+firms. The FLOSS organisation must then ask those same private firms
+to fund its continued existence. This is literally the horse and
+sparrow theory of FLOSS. The responsibility of meeting the social need
+for which the orgniasation is responsible is left to opportunists, who
+accumulate the wealth and power in doing so and then dominate us in
+return.
+
+Refusing to organise production and engage in commerce is not just a
+refusal to challenge the capitalists who control it, it is enabling
+them to accumulate the power to dominate us.
+
+## The LLM Apocalypse Exposed FLOSS's Pre-existing Organisational Failures
+
+The vulnerabilities and compromisation of FLOSS projects pre-existed
+the LLM apocalypse. But it did make them all the more apparent, and
+the opportunists more powerful than ever. When projects see
+maintenance as the end itself, rather than the fulfillment of social
+need, it blindsides the governance of the project to the
+responsibilities that it has to its dependents and the unwritten
+social mission. And allows opportunists to set the direction of the
+project.<sup>[16](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.16)</sup> Because the adoption of LLMs becomes just antoher
+technical decision about how to maintain the software, rather than a
+question about how production is organised and the responsibility that
+the project has to other beings.
+
+Smaller projects are left fighting alone because they don't take
+themselves seriously, either as or part of, organisations to fulfill
+social need. Beings become fixated on artefacts rather than
+organisation, and superficial arguments about programming language,
+frameworks, technical decisions become reasons beings avoid working
+together,<sup>[17](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.17)</sup> even when contributors are trying to fulfill the very
+same social need.  So our work becomes fragemented across projects,
+each struggling to organise resources. And not working together for
+these reasons in light of the huge challenges we face is entirely
+inappropriate. The social mission is far more important than our
+personal preferences and doesn't disappear when it hasn't been
+recognised, conciously or not.
+
+## Jetzt erst recht! Realise Software for Social Need
+
+## Key takeaways
+
+### For FLOSS Projects
+
+- FLOSS Projects are already social organisations, not software artefacts. Whether we recognise it or not, we already use these organisations to identify needs, allocate resources, coordinate labour, and distribute products for each other. This is precisely the kind of organisation required of communist society,[23](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.23) yet we fixate on the reproducibility and maintenance of software artefacts rather than the organisation of their production. We leave the work of fulfilling the social need, and the opportunity to accumulate capital from doing so, to private firms, only to become dependent on those same firms to sustain our work, and become wholly subordinate to them.
+- Take the FLOSS projects you contribute to or depend upon seriously as organisations for social need, and get others to do the same. Reach out to their contributors and dependent communities, show them this rallying cry, and organise together to identify the social need that the project already exists to fulfil. Don't limit the problems that you will explore to problems with the existing software artefact. Ask what is preventing the project from fulfilling its social mission. Organise the relationships, labour, resources, and governance necessary to fulfil the mission and reproduce the work of the organisation. Don't leave this responsibility to individual maintainers, and if you cannot secure the resources to continue, confront that problem together.
+- Don't leave the responsibility for reproducing FLOSS projects to individual contributors. Draupnir could not become a professional responsibility because the organisation could not materially sustain the beings responsible for it. No matter how many communities depend on a project, that responsibility remains personal until we organise the material conditions to sustain the work.
+- Make distribution an opportunity to establish relationships with the beings and organisations depending on your work. Don't just distribute software artefacts and leave these relationships unrecognised. Take yourselves seriously enough to ask for a point of contact, collect the information necessary to understand who depends on your work, and organise their participation in the project. Draupnir should have seriously considered refusing to start without an organisational point of contact, rather than shying away from even asking for an email address or collecting deployment metrics. These relationships are necessary to understand the needs of your dependents, organise funding and labour, and reproduce the work of the organisation.
+- We MUST organise the ownership and accumulation of capital in common. This is NOT OPTIONAL, it is MANDATORY. The reproduction of software artefacts is not the reproduction of the organisations producing them. And reproducing our own organisations is not enough either. The capital our institutions own and accumulate MUST belong to a common stock, and their surplus MUST accrue to it Just as the maintenance of software artefacts became an end in itself, the accumulation of the common stock MUST NOT become an end in itself. We MUST use this common stock to enable other beings to found and sustain institutions to meet social needs that we cannot anticipate ourselves. And we MUST use these institutions to bring more and more of the production and infrastructure we depend upon under common organisation, progressively making the fulfilment of social need independent of private firms and market exchange. If you build an institution for social need but retain private ownership of its capital and the right to appropriate its surplus, then you've built another private firm, and you are the opportunist we're trying to make irrelevant.
+
+### For Hackers
+
+- Read Jetzt erst recht! Realise Software for Social Need because it's based
+- Stop leaving the responsibility of organising our institutions to capitalist opportunists. If you enjoy extraordinary material security working for private firms, I'm speaking to you. You refuse to confront the uncomfortable responsibility of organising institutions yourself. As a hacker you pride yourself on seeing every technical limitation as a challenge, but the moral responsibility of organising your own institutions is somehow too much. You MUST start building venture communes that compete with private firms rather than sitting comfortably within them. Not just to replace their products and services, but to make our dependence on them unnecessary.
+
+### For projects like The Matrix Foundation
+
+- Replace solution-first development with modern, collective, and iterative problem exploration. Bring the beings affected by proposed changes into understanding the problems before committing to solutions. Make this participation part of the development process, not something contributors have to beg for. Ecosystem collaboration should be exactly that, collaborative. The MSC process institutionalises the assumption that its authors know better than the beings affected by their decisions. They get to define the problem and design the solution before everypony else is invited to participate.
+- Matrix was explicitly a political social mission, but Matrix was organised around producing a protocol rather than fulfilling the social need for instant messaging itself. The opportunity to deliver instant messaging was taken by its own founders through their own private firm, placing the capital necessary to fulfil the social mission under private ownership and control. And this arrangement is presented as the only reasonable means of sustaining the project and fulfilling its mission. These people get to decide what is economically realistic for the rest of us, and somehow the answer is always private ownership.[24](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.24) Whether or not the firm is profitable is also irrelevant, the capital remains privately controlled while the FLOSS organisation is left dependent and hostage to the very firm established by its own founders.
+
+## Closing
+
+There's a lot of work to do mare. If you want to support my writing
+and whatever comes next, please, please consider sponsoring me on
+[GitHub](https://github.com/Gnuxie) or [Ko-fi](https://ko-fi.com/Gnuxie). Also, I'm out the job and I'm gonna soon be out of
+money so please do find my [résumé](https://marewolf.me/documents/gnuxie-resume.pdf).
+
+Thank you to everycreature who has already supported me, it does help
+me out 💜
+
+## Footnotes:
+
+I MUST note that the first and only independent managing
+director of the matrix.org foundation, Robin Riley, tried to and went
+above and beyond to support me. But could only materially do so
+through personal means due to the complex situations that the
+matrix.org foundation has found itself in.
+
+Handover of Draupnir began in Summer, [Cat](https://github.com/FSG-Cat) has already taken
+over maintenance of Draupnir and intends to continue. However,
+Draupnir continuing to exist is not in any way at all a resolution to
+the problems outlined in this post, so fucking read it.<sup>[3](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.3)</sup>
+
+I'm not sure that any project that is not Element, even some of
+their own customers, are treated appropriately. But they'll probably
+fucking deny how important Draupnir is. Which would itself be an
+embodiment of the disrespect that they have for me and this project.
+
+Note that the dates on Element MSCs are inaccurate because
+those are when the PR were created, not when they were made public.
+
+Critically the most consequential decisions happen at the
+conceputalisation phase while the problem that needs to be solved is
+being explored and understood. As well as assumptions being made,
+before a solution is even explored. By the time a proposal is mostly
+complete all of these things are a lot firmer and the assumptions have
+already shaped the design. Matrix doesn't do problem exploration
+properly and that's why it's a bit of shit show. So new information
+discovered in the middle of the MSC process is not treated as
+seriously as it should be. I wanted to contribute to the development
+and design of the solution, not identify defects in it after someone.
+
+By the way the use of *people* here is deliberately
+anti-anthropic, I'm referring specifically to humans that are
+responsible for bullshit.
+
+There are countless things left unmentioned. We've only really
+talked about the Hydra stuff. We Neglect to mention how the Draupnir
+project began and our treatement preceeding and during its
+establishment. We can't do a full history now, but it is important to
+note that during the project's establishment we were extremely
+antagonistic towards Element. And this was because its figureheads
+consistently presented a picture of Matrix that was at odds with what
+we were experiencing, and what we understood about the state of the
+project. We felt obligated to challenge this, because it would have
+been a disservice to the communities and beings we were building for
+and representing to leave them misinformed.
+
+It has taken me about a year and a half to properly identify the cause
+of my burn out. I first tried this at the beginning of the year
+(2026). Unfortunately during this time I was serving on The Matrix.org
+Foundation's Governing Board, and I was extremely committed to
+understanding how Element thought and operated. And because of this I
+internalised their own assumptions about how EVERYTHING works, and how
+they think. And used that perspective on myself, which is rotten, and
+this completly fucking destroyed my mental health to do that. I spent
+so long thinking and reasoning with and within how they think, that I
+began to distrust my own thought.
+
+And worse, after years of being treated as though Draupnir was
+irrelevant, I began to project that judgement onto the project
+myself. I knew how important Draupnir was to the communities depending
+on it, but I struggled to take the project and my own responsibility
+seriously enough to exercise the organisational power that we already
+had.
+
+It wasn't until the Synapse incident, and interacting with other
+beings working on similar projects in and outside of Matrix in
+meatspace, both during and immediately after the development of [Queer
+Hacker Affinity Pride](https://marewolf.me/queer-hacker-affinity-pride.html),<sup>[10](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.10)</sup> that I was finally able to understand
+the situation without accepting the assumptions of Element.
+
+Element's own rhetoric and the way it represents its own conduct is
+extraordinarily effective at making contributors doubt their own
+judgement. During my final call as a member of the Governing Board, I
+hesitantly asked whether the Foundation would be transparent about an
+issue we were discussing, and nervously laughed. The response was
+absoloute disbelief that I even suggested otherwise, and made it out
+that I was entirely out of order.<sup>[11](https://marewolf.me/posts/draupnir/26/realise-software-for-social-need.html#fn.11)</sup>
+
+I left the Governing Board for genuine mental health reasons.  And you
+can see that I simply stopped working at some point this year from my
+GitHub commit history. But that final call and the issue we discussed
+was what finally allowed me to walk away and I'm glad that it
+happened, because now I've been able to put things behind me, and I've
+actually been happy.
+
+I couldn't write about why I left the board, and didn't talk about it
+publically until now because it was all tied up in Draupnir and this
+series on Software for Social Need.
+
+Seriously this has probably been one of the most important
+turning points in how I engage with other beings and my life in
+general. Though a lot has happened since starting HRT, meeting a
+kindered soul in the sage of all time in Seattle, and embracing her
+batpony girlfriend whose soul nuzzled the batshit out of mine.
+
+Because in my experience, Element has repeatedly withheld
+information that would otherwise require difficult explanation. I had,
+and still have, very good reasons to question their transparency
+because they have effected me personally even before Draupnir, and I'm
+happy to discuss these experiences privately.
+
+This wasn't helped at all by the fact that we were treated as
+irrelevant by the leaders of Matrix.
+
+I certainly have not in any way been literally flirting with
+multiple creatures that have their own established answers to Matrix.
+But yes i'm totally serious about this. Most of Matrix is absoloute
+jank for the communities that Draupnir supports and is entirely
+unnecessary. They don't deserve to have been held hostage by bullshit
+for the best part of a decade.
+
+Seriously I was disapointed in the number of beings who
+reacted to the apocalypse as though everything became compromised
+after it and wasn't already. I think it is fair to say that it was
+something new though.
+
+By this, I mean that the main attraction to other projects in
+FLOSS ecosystems for contributions, such as Matrix, is not the
+project. Or really anything about the project. It's the platform the
+programming language they use.  Which is so shallow, and stupid, and I
+hate it. The reason for this is also because as alluded earlier, for
+many contributors the maintenance of the software is the end
+itself. They're less interested in fulfilling social need.
+
+Capitalist would be the word here, but like, idk how you fit the line
+most tech employees are probably capitalists and Lenninists are also just
+like queing up to run the lottery on whether they can play boss too.
+
+For the imagined larp critic, we're well aware that we don't
+know how far this works or what other institutions are
+required.
+
+Literally venture communism. The ability to organise and get
+hold of capital is itself a social need that we need to collectively
+reproduce. And it's so fricking important. We can't have beings just
+founding shit for themselves with a veneer of doing something
+different and ethical. They have to contribute to a commons that
+liberates beings to meet needs that the parent organisation can't
+anticipate.
+
+This is critically what everypony gets wrong when they talk
+about FLOSS as though it is communism. It kind of is, but not in the
+way that the *free software* movement presents itself. Because *free
+software* is only concerned with the artefact, not the organisation of
+production. This is also exactly why ESR's views, *free software*, and
+*open source* work for buisnesses without contradiction.
+
+I would go as far to talk about how like, they're so
+privilidged that drama, crises, and failures, can become things that
+add to the grand story of their own lives, they don't *really* matter
+in the same way that they matter to the beings who face the
+consequences they are responsible for, even when they feel they care
+about them.  And that's so fucking dangerous.

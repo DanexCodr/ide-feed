@@ -1,5 +1,311 @@
-You are getting early access to this article as a subscriber. Your support makes articles like this possible. Thank you.*This article is part of a series interviewing developers (not founders, not executives) working on software infrastructure to understand their work, how they got here, the projects they’re proud of, the incidents they’ve learned from, and what they’re curious about.*Dov ([LinkedIn](https://www.linkedin.com/in/dov-alperin?utm_source=theconsensus.dev&utm_medium=referral), [Twitter](https://x.com/dovunderscore?utm_source=theconsensus.dev&utm_medium=referral)) is a developer at the streaming database company, [Materialize](https://theconsensus.dev/company/materialize.html), where he has worked since 2025. Before that he spent three years at [Fly.io](https://theconsensus.dev/company/fly-io.html), which he started working at the year he finished high school.What was your first computer? First program you remember writing?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#what-was-your-first-computer-first-program-you-remember-writing)An old HP Compaq 6910p Notebook PC (I went to my parents' house and dug this out of my childhood room to identify it) that my dad's job didn’t correctly decommission.Later my first *my* laptop was a mid-2012 13-inch Retina MacBook Pro issued to me as assistive technology for a learning disability I struggled with growing up. It similarly was never correctly decommissioned, and in fact you can pry it from my cold dead hands. I owe a lot to that machine and still have an emotional attachment to it; in many ways that box is where it all really started for me.The first program I remember writing was in elementary school on my Mom’s Mac. I had gotten it in my head with a friend that we wanted to build a robot for the science fair. My father did some research, cobbled together some parts from some guide or kit or another, and we built a little robot named Major Tom. My Dad, in spite of not being a programmer, felt strongly that if we were going to learn to program the little microcontroller at Major Tom’s heart we would do it the right way. My friend and I took turns typing the code in line by line, at first from some guide, and later tinkering once I had caught the programming bug.![](https://theconsensus.dev/static/dov-laptop.avif)You started contracting at Fly.io in May 2022, the same year you finished high school. How does a high schooler end up writing code for an infrastructure company?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#you-started-contracting-at-flyio-in-may-2022-the-same-year-you-finished-high-school-how-does-a-high-schooler-end-up-writing-code-for-an-infrastructure-company)In high school I started a small (read: just me) consulting/webdev shop. A bunch of local businesses, non-profits, one small-ish real estate company. A bunch of [PHP](https://theconsensus.dev/project/php.html), a bunch of WordPress, [JavaScript](https://theconsensus.dev/project/javascript.html) etc.During my last year of high school I had been looking for a new place to host mostly stateless apps for customers and my own projects. As an avid HN reader at the time (and still today, we all have our vices alright?), I was introduced to [Fly](https://theconsensus.dev/company/fly-io.html), and I really liked the whole ethos.After playing with it for a bit I went looking for a way to manage my Fly apps through IaC. I found several threads on the community forum similarly bemoaning the lack of [Terraform](https://theconsensus.dev/project/terraform.html) support. I figured “how hard can it be” (this is a dangerous, if not fairly productive form of hubris) and started building one and posting about it on the community forum.Joshua Sierles who did a lot of early DevRel at Fly reached out to me to talk about it, and pointed me to the (then) unreleased Fly Machines API docs which he thought I would find interesting. His third message included “On the side note of sponsored work - would you be interested in doing some more Golang work for Fly?” This, like being issued my first real laptop, is likely among one of the more consequential turning points of my life and work.It’s my recollection that I didn’t tell them I was still in high school until after I had negotiated a rate. Sort of a last-minute “hey before we sign there is something you should know… y’all ok with this?” Thankfully they were.That’s hilarious. So you already had a great job, why’d you stick through university?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#thats-hilarious-so-you-already-had-a-great-job-whyd-you-stick-through-university)I haven’t actually finished yet! Don’t jinx it!In all seriousness, I spent my first two years of college being a full time student and a full time employee at a startup and it was really hard. I didn’t sleep much. In retrospect I should have realized earlier that something had to give.I switched to part time in a program at RIT called the School of Individualized Study (SOIS). I’m still working through my degree there. They allow me to count my work experience towards credits which is huge.The why of it all is a little harder to put my finger on and my conviction is pretty variable day by day, but if I had to point to a reason behind it it’d be “because I want to”. I came so far, half a college degree worth of working super hard to be able to have both the job and the degree. I didn’t want to give it up entirely, especially since I have the unique opportunity of SOIS to make finishing possible. Now I get to take classes that interest me or fill in gaps I feel I’m missing. And then eventually I’ll have the degree, which is always nice to have especially if I wanted to do something like a PhD in the future.What did you work on at Fly.io?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#what-did-you-work-on-at-flyio)A bunch of stuff! I sort of split it into three acts.My first real project was working with Shaun Davis on [postgres-flex](https://github.com/fly-apps/postgres-flex?utm_source=theconsensus.dev&utm_medium=referral). The goal was to build a robust, production-ready [Postgres](https://theconsensus.dev/project/postgresql.html) setup users could deploy into their own [Fly](https://theconsensus.dev/company/fly-io.html) application. It replaced our Stolon-based setup with repmgr from [EDB](https://theconsensus.dev/company/enterprisedb.html) for replication and failover, [PgBouncer](https://theconsensus.dev/project/pgbouncer.html) for pooling, and some glue code written in [Go](https://theconsensus.dev/project/go.html) that let replicas coordinate and be configured via [Consul](https://theconsensus.dev/project/consul.html).After that I spent a year working on our Machines/volumes infrastructure. Machines are Fly’s microVM product. My biggest contribution there was building Fly’s first implementation of rebalancing Machines across physical hosts. Flyd, our custom orchestrator that replaced [Nomad](https://theconsensus.dev/project/nomad.html), pinned machines to physical hosts. That meant if you tried to start a stopped machine on a host that was oversubscribed, or a host was failing and needed to come down for maintenance, you were out of luck. I built the first version of JIT rebalancing on start, and laid the groundwork for operator tooling to drain hosts.My last ~year at Fly I spent on networking, mainly our proxy/routing software, fly-proxy. I shipped a feature called “virtual services”: load-balanced services that aren’t tied to individual machines. You could put multiple pools of machines behind one service and route between them by request path or split traffic by percentage.This was a big effort and I was super proud of it. It was built as an internal platform primitive, and things like the (now defunct) managed [Kubernetes](https://theconsensus.dev/project/kubernetes.html) service, and by extension the managed Postgres offering’s network layer, were built on it.I also worked on splitting fly-proxy and our state layer, [Corrosion](https://github.com/superfly/corrosion?utm_source=theconsensus.dev&utm_medium=referral), into regional clusters to limit the damage from failures.What’s hard about running Postgres for other people?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#whats-hard-about-running-postgres-for-other-people)Other people. Kidding, but only sort of.For a while we spent a bunch of time unsure whether to offer managed or unmanaged [Postgres](https://theconsensus.dev/project/postgresql.html). pg-flex, we decided, was unmanaged meaning that we wrote the software but once customers deployed it into their account it was their responsibility. But we still offered convenient ways to deploy and upgrade built-in to the [Fly](https://theconsensus.dev/company/fly-io.html) CLI. In retrospect this was confusing and bad expectation setting and made everyone unhappy.As the eventual mea culpa we sent out said “We set RDS expectations with something that was essentially just a bunch of scripts and flyctl Go code. When we couldn't meet managed database expectations, users were deeply disappointed.” Fly ended up building a managed Postgres offering. It’s good! I use it to this day.I’m realizing now I’ve answered a slightly different question than the one that was asked, oh well. There are a lot of hard things about operating Postgres as a service but this anecdote is one I come back to relatively often because we spent a lot of time trying to solve a product question as a technical one.Can you tell us about a time you took down production? What happened, how bad was it, and what did you learn?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#can-you-tell-us-about-a-time-you-took-down-production-what-happened-how-bad-was-it-and-what-did-you-learn)Oh man. Shortly into my tenure at [Materialize](https://theconsensus.dev/company/materialize.html) I shipped a change to how the storage engine performs compaction.Without going into obscene detail, the way compaction used to work is that it would make incremental progress, but wait to commit that progress until the full compaction run was done. This led to potentially wasteful work. If a node dies while having done 99% of the work of compacting two large batches, all that work would be wasted. The idea was to commit the incremental steps.Various edge cases and bugs later it became clear (only once it was in production) that the code that applied incremental batches could confuse them for whole batches, thus losing data. This is *the* cardinal sin of a storage engine. A massive incident ensues tracking down which environments hit the edge case and were affected/etc.I beat myself up pretty hard about that one for a while. Intellectually I am a fervent subscriber to the [*takes long drag*](https://x.com/amyngyn/status/1072576388518043656?utm_source=theconsensus.dev&utm_medium=referral) theory of incident response, but when it’s your mistake as the inciting incident it still stings.On a technical level this incident has definitely reshaped parts of my brain in terms of how to articulate checkable invariants before you start building something (for example the storage engine will now not take a breath without checking it doesn’t change a batch's sum-of-diffs). And it’s also given me the QA bug of making sure that however you are validating your system sufficiently covers all possible (within reason) production configurations.You then joined Materialize in March 2025. What drew you to building a streaming database?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#you-then-joined-materialize-in-march-2025-what-drew-you-to-building-a-streaming-database)[PlanetScale](https://theconsensus.dev/company/planetscale.html) had a product called Boost, a really cool idea where you could “boost” a query and they would assemble a dataflow of your query downstream of [Vitess](https://theconsensus.dev/project/vitess.html) replication streams, and using [Noria](https://pdos.csail.mit.edu/papers/noria:osdi18.pdf?utm_source=theconsensus.dev&utm_medium=referral) style up-queries. The whole idea of somehow “magically” computing changes to a SQL view on push was instantly fascinating to me. So I read the Noria paper, which led me to the Timely and Differential Dataflow papers, which led me to knowing about [Materialize](https://theconsensus.dev/company/materialize.html), at which point the incremental computation and view maintenance bug had totally taken hold of me.Slightly later on I met Frank and we had a long conversation where I ~~harassed~~ asked him lots and lots of questions about some of the finer details of timely progress tracking. A few months after that I had the opportunity to interview at Materialize and I took it. The opportunity to work on the edge of the DB literature but also on a real product that people use and like (hopefully) has been really fulfilling.For readers who haven’t used it, what problem does Materialize solve? Why not a cron job that reruns a query?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#for-readers-who-havent-used-it-what-problem-does-materialize-solve-why-not-a-cron-job-that-reruns-a-query)Most folks who deploy software at scale have data that is constantly changing in a bunch of different operational data stores: [Postgres](https://theconsensus.dev/project/postgresql.html), [MySQL](https://theconsensus.dev/project/mysql.html), [Kafka](https://theconsensus.dev/project/kafka.html), [SQL Server](https://theconsensus.dev/project/sql-server.html), CSVs in S3 (yes, really), whatever. But they also want the ability to run arbitrarily complicated SQL (joins, aggregations, recursion) over that data. And preferably they’d also like that data to be correct and up to date. It is traditionally hard to get a system that meets all three of these requirements.[Materialize](https://theconsensus.dev/company/materialize.html) aims to achieve all three. You hook Materialize into your various data sources, and then you write your SQL views against the data. It computes the result, then keeps it current as the results change. Crucially it only updates the part of the data affected by each change rather than starting over. In a traditional RDBMS if you have a billion rows, and you change one you have to rerun your whole query to get an updated result; we avoid that.Running a query on a cron job totally succeeds at allowing you to write arbitrary SQL (there are plenty of batch engines which will do this) and make sure it’s correct but it trades off freshness. The other non-obvious thing it trades is consistency. We guarantee in Materialize that all views are always transactionally consistent. This is much harder to do with various cron jobs running different queries at different times.What have you been working on at Materialize recently?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#what-have-you-been-working-on-at-materialize-recently)In order to efficiently maintain arbitrary queries we often need to build a bunch of intermediate state. For instance given a join R ⋈R.id = S.id S we need to store R and S “arranged by” id, which is to say (basically) R and S indexed by id. The implementation of arrangements can mostly be thought about as a Weird LSMT ™️. There are a few other kinds of intermediate state in [Materialize](https://theconsensus.dev/company/materialize.html) but this is the big one.Arrangements are a concept from Differential Dataflow, and in many ways the architecture of today's Materialize can be largely thought of as a SQL to DD compiler. TD and DD lets you write data parallel computation but was designed to assume that once the data is in the system, it’s in memory. At best a cache line away, at worst a memory access. This has a number of appealing properties: memory is fast, you don’t have to worry about async scheduling/IO, the abstractions are pretty clear and direct.That said, I’m not sure if you are familiar with the price of RAM right now but it’s not getting any cheaper, which is a tough spot to be in for customers who want to put larger and larger workloads onto Materialize. The goal of a truly “out-of-core” Materialize (name borrowed from out-of-core algorithms) has been around for a while. First with a custom allocator called lgalloc which is backed by memory-mapped files, then with good ol’ OS swap. But finally we have been working to design, build, and deploy a real buffer manager to spill to disk in a principled way.This requires rethinking a number of details throughout the timely->differential->materialize stack and also involves a lot of work to reorient various parts of mz to use larger “columnar” allocations rather than tons of tiny Row allocs.I’ve been doing this work with the incomparable Moritz Hoffman, and we’ve been [writing about it on the Materialize Blog](https://materialize.com/blog/materialize-out-of-core/?utm_source=theconsensus.dev&utm_medium=referral). I’m hoping to release more technical details soon as well.What’s it like being compatible with Postgres without being Postgres?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#whats-it-like-being-compatible-with-postgres-without-being-postgres)With the benefit of hindsight, I think supporting the [Postgres](https://theconsensus.dev/project/postgresql.html) wire protocol was obviously correct, but we could loosen our commitment to adopting Postgres semantics so directly. Postgres error and expression evaluation semantics are wildly underspecified. For example, the Postgres docs explicitly leave evaluation order undefined, so whether a query errors can depend on whichever plan the optimizer spits out. That's a little weird in the base case, but less tolerable when the query doesn't just go away and is instead a view you need to maintain long term.And in the ways that Postgres semantics are at least predictable, they often don't map well to a "streaming" worldview. I think everyone largely agrees that we should try and formalize some semantics in [Materialize](https://theconsensus.dev/company/materialize.html), even where it might break strict Postgres compat, but there are only so many hours in a day/days in a year. We'll get there eventually. Also, the answer to this question is probably a whole separate blog post, and we should write one.Since you’ve worked on Materialize’s Iceberg sink; who’s asking for it, and what is hardest about getting streaming data into Iceberg?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#since-youve-worked-on-materializes-iceberg-sink-whos-asking-for-it-and-what-is-hardest-about-getting-streaming-data-into-iceberg)[Materialize](https://theconsensus.dev/company/materialize.html) is decidedly for operational data, questions like “what’s goin’ on *right now*”, we aren’t great at questions like "maintain this view for the last five years of data.” But Materialize has done all the work of crunching through the raw data to turn it into data products, and customers wanted a way to send the output of those computations into analytical systems for historical and analytical purposes.[Iceberg](https://theconsensus.dev/project/iceberg.html) has clearly won as the lingua franca of data interop between systems and so was the obvious choice for us when thinking about this problem. The big issue we had implementing Iceberg support was a bit of an impedance mismatch between the goals of the Iceberg spec and Materialize. Materialize wants to keep information constantly up to date, whereas Iceberg is not made for that. If you commit to Iceberg once a second that means writing multiple files to S3 per second which readers and compactors have to deal with (and evidently don’t entirely love).We ended up allowing the user to specify a “commit interval”, allowing them to configure the tradeoff between freshness and read performance.The other big problem was consistency. Correctness is one of the big selling points of Materialize and whenever we build a new source or sink we go to great lengths to make sure we can offer strong guarantees at the bounds of our system.What would you change about Iceberg if you could?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#what-would-you-change-about-iceberg-if-you-could)I think the [Iceberg](https://theconsensus.dev/project/iceberg.html) goal of the data in the bucket being fully self-describing is noble. But I think that focus and desire to avoid leaning on some external database led to some unfortunate ergonomic decisions like: "you have to rewrite the whole manifest every time you want to append to the table." And after all of that, most Iceberg catalog deployments require a relational datastore anyway!That said, the Iceberg team is great, and the v4 single-file-commit work is heading in the right direction. But honestly, I'd be hard pressed to do a better job than DuckLake for how I think something like this should work.How do you debug a wrong answer in a streaming system?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#how-do-you-debug-a-wrong-answer-in-a-streaming-system)One nice thing about [Materialize](https://theconsensus.dev/company/materialize.html) is that we encourage users to de-compose their logic into smaller views which can depend on each other and be reused. If you have some weird behavior in a leaf node, you can walk the directed graph backwards looking for the source of the error/confusing behavior/performance issue.We’ve also built strong [introspection](https://materialize.com/docs/sql/system-catalog/mz_introspection/?utm_source=theconsensus.dev&utm_medium=referral) into the product itself which allows us to dig into details about specific dataflows at runtime, and we’ve built user facing tools on top of it like [EXPLAIN ANALYZE](https://materialize.com/docs/sql/explain-analyze/?utm_source=theconsensus.dev&utm_medium=referral).Incremental view maintenance gets hard with joins, aggregates, and late or out-of-order data. Which query shapes are still hard to keep up to date, and what does Materialize do about them?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#incremental-view-maintenance-gets-hard-with-joins-aggregates-and-late-or-out-of-order-data-which-query-shapes-are-still-hard-to-keep-up-to-date-and-what-does-materialize-do-about-them)We have all sorts of cool tricks up our sleeves. [Sharing arrangements](https://www.vldb.org/pvldb/vol13/p1793-mcsherry.pdf?utm_source=theconsensus.dev&utm_medium=referral) across queries to avoid duplicate work. [Delta Joins](https://materialize.com/blog/delta-joins/?utm_source=theconsensus.dev&utm_medium=referral) to handle multi-way joins by building one dataflow path per input. Various bits of join lowering to allow for more efficient reuse. [Hierarchical reductions](https://materialize.com/blog/robust-reductions-in-materialize/?utm_source=theconsensus.dev&utm_medium=referral) allow us to maintain MINs and MAXes with logarithmically bounded amounts of work by splitting each group into small hash-based subgroups, reducing them and feeding the results into coarser rounds. We have various monotonic specializations for things like top-Ks. We support [recursion](https://materialize.com/blog/recursion-in-materialize/?utm_source=theconsensus.dev&utm_medium=referral).And late data isn’t a special case for us either; every piece of data has a timestamp and we only report results once the inputs are complete through that time.How does working on a database compare to working on a cloud platform? Which bugs are harder to find?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#how-does-working-on-a-database-compare-to-working-on-a-cloud-platform-which-bugs-are-harder-to-find)I think it’s more possible for me to hold the whole [Materialize](https://theconsensus.dev/company/materialize.html) deployment in my head at a given time. Which is not to say that I *understand* all of Materialize perfectly, but that if I set up a test bench to work on a proxy of the production environment I can feel fairly confident that my setup largely matches the conditions and operation of prod.At [Fly](https://theconsensus.dev/company/fly-io.html) this never totally felt true for me, there are so many edge cases. Fly has hardware all over the world! It’s all different! The internet is fickle and hates to be tamed! That said I’m not entirely convinced this take isn’t infected with a significant amount of recency bias.What’s outside your window at the office?[#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#whats-outside-your-window-at-the-office)There’s a rooftop garden next door that we look out on. I’d love to meet our neighbors some day.What are you curious to learn about next? And thank you for your time![#](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html?focus=1#what-are-you-curious-to-learn-about-next-and-thank-you-for-your-time)I’ve been trying to bolster my math education which is, uh, fairly shallow generally. I started this effort earlier this year and in the ensuing time it seems like the future is giant LLM-driven proofs, but I guess it will be cool to learn how to read more of them.Thanks for having me on!
+I wrote about [power tuning my ThinkPad T480 on FreeBSD](https://hofstede.it/freebsd-150-on-the-thinkpad-t480-efficient-stable-and-8-hours-on-battery/) last year. That was the article you write when a laptop is still a project: get the graphics driver loaded, persuade the wireless card to connect, measure battery drain, repeat. My T14s later became my main writing machine, but the T480 stayed on my desk. Recently I brought it back into regular use.
 
-## Comments
+The interesting thing now is how uninteresting it feels. I log in to Xfce, join my 5 GHz network, watch a video in Firefox or Chromium, sit through a Zoom call, send audio to my Bluetooth speaker, sign a Git commit with my card and work with coding agents. It all runs on FreeBSD. There are machine-specific details behind that sentence, so this is both a status report and a set of notes for another T480 owner.
 
-Dov Alperin is a developer at the streaming database company Materialize. He joined after three years at Fly.io, where he started working at the year he finished high school.[Read the interview](https://theconsensus.dev/p/2026/12/02/interview-with-dov-alperin-of-materialize.html)
+**The short version:** FreeBSD 15.1-RELEASE-p4, Xfce 4.20, Intel graphics, an AX210 Wi-Fi card, and an idle CPU-package reading around **3 W in `powermon`**. It is a perfectly usable laptop for what I do, and it has been crazily stable.
+
+## The Machine Today
+
+| Component | What is in this T480 |
+| --- | --- |
+| CPU | Intel Core i7-8550U, four cores and eight threads |
+| Memory | 32 GiB |
+| Graphics in use | Intel UHD Graphics 620 with `i915kms` and Xorg |
+| Other GPU | NVIDIA GeForce MX150, present but not used by this desktop |
+| Wireless | Intel AX210 with `iwlwifi` |
+| Storage | NVMe SSD, ZFS root |
+| Sound | FreeBSD OSS, PulseAudio and `virtual_oss` for Bluetooth |
+| Desktop | Xfce 4.20 on X11, started by SDDM |
+| System | FreeBSD 15.1-RELEASE-p4 |
+
+That is not new hardware. It does not need to be. The keyboard, ports and repairability are still good reasons to keep a T480 around, and the four-core Intel CPU remains plenty for browsers, terminals, writing and development.
+
+These are the relevant installed packages, grouped by job rather than copied from the machine’s several-hundred-line `pkg info` output:
+
+| Job | Packages installed here |
+| --- | --- |
+| Desktop and graphics | `xfce`, `sddm`, `xorg-server`, `drm-latest-kmod`, `gpu-firmware-intel-kmod-kabylake`, `xf86-input-libinput` |
+| Wireless | `wifi-firmware-iwlwifi-kmod-ax210`, `iwmbt-firmware` |
+| Browsers and video | `firefox`, `chromium`, `libva-intel-media-driver`, `libva-utils`, `mesa-dri`, `mpv` |
+| Webcam | `webcamd`, `v4l-utils` |
+| Bluetooth and sound | `virtual_oss_bluetooth`, `pulseaudio`, `pavucontrol` |
+| Card, Git and dotfiles | `pcsc-lite`, `ccid`, `pinentry-gtk2`, `git`, `chezmoi` |
+| Work | `codex`, `crush`, `fish`, `neovim`, `tmux`, `rust`, `go`, `powermon` |
+
+The OpenPGP Card tools are not in that list: on this machine they live under `~/.cargo/bin`. More on those below.
+
+## Graphics and the Desktop
+
+The Intel GPU is the useful one here. The MX150 appears on the PCI bus, but my Xfce session runs on the UHD 620 with `i915kms`. The installed `drm-latest-kmod` and matching Intel Kaby Lake firmware provide the kernel side. The relevant part of `/etc/rc.conf` is:
+
+```
+kld_list="i915kms coretemp cpuctl cuse nullfs"
+dbus_enable="YES"
+sddm_enable="YES"
+seatd_enable="YES"
+```
+
+`seatd` is installed and enabled because I also keep a Wayland session available. This Xfce desktop is X11. Xorg has a short Intel device file under `/usr/local/etc/X11/xorg.conf.d/20-modesetting.conf`:
+
+```
+Section "Device"
+    Identifier "Intel Modesetting"
+    Driver "modesetting"
+    Option "AccelMethod" "glamor"
+    Option "DRI" "3"
+EndSection
+```
+
+There is a separate `libinput` file for touchpad tapping and natural scrolling. Those are preferences, not prerequisites for FreeBSD graphics. The [FreeBSD Handbook’s Xorg chapter](https://docs.freebsd.org/en/books/handbook/x11/) is the better starting point for a fresh installation. Use the driver and kernel-module packages that match your release. In particular, do not paste my entire `kld_list` into a new system: `nullfs`, `cuse` and the CPU modules have jobs specific to my setup.
+
+One boot setting deserves its own warning. My `/boot/loader.conf` contains:
+
+```
+zfs_load="YES"
+compat.linuxkpi.i915_disable_power_well="0"
+hw.pci.do_power_nodriver="3"
+hw.pci.do_power_suspend="1"
+```
+
+The Intel display power-well value is retained because it has been necessary for reliable display and suspend behavior **on this laptop**. The PCI settings are an established, fairly aggressive policy for unclaimed devices, not general T480 defaults. I would test one change at a time on another machine and keep a boot environment before experimenting with loader settings. Notice what is absent: I do not load `i915kms` twice from both loader and `rc.conf`, and NVMe is already in this GENERIC kernel.
+
+## Wi-Fi: What “5 GHz Works” Means
+
+The wireless card is an AX210. Its firmware comes from `wifi-firmware-iwlwifi-kmod-ax210`, and the package also owns a small file under `/boot/loader.conf.d/`. I leave that package-owned file alone. My network setup in `/etc/rc.conf` is:
+
+```
+wlans_iwlwifi0="wlan0"
+create_args_wlan0="wlanmode sta regdomain ETSI country DE"
+ifconfig_wlan0="WPA DHCP"
+ifconfig_wlan0_ipv6="inet6 accept_rtadv"
+```
+
+I am in Germany, hence the regulatory domain and country. Use the values appropriate to your location. The network credentials live in the wireless supplicant configuration, not in this article.
+
+At the time I checked, `ifconfig wlan0` showed an associated connection on **channel 36, 5180 MHz, VHT/80, 802.11ac**. That is a working 5 GHz connection. It does not establish 6 GHz or Wi-Fi 6 operation merely because the card’s product name says Wi-Fi 6E. When diagnosing this, look at the negotiated channel and media line, not the card’s marketing name:
+
+```
+ifconfig wlan0
+sysctl net.wlan.devices
+```
+
+I have resisted adding speculative `iwlwifi` power-save knobs. If wireless or idle power goes odd, I first check the actual connection, route, CPU idle state and busy processes. The [FreeBSD networking chapter](https://docs.freebsd.org/en/books/handbook/network/) covers the normal `wlan`/WPA/DHCP setup in more detail.
+
+## Video Decoding: I Checked the Decoder
+
+Video playback was the last browser detail I wanted to settle properly. Intel’s `i915kms` gives me `/dev/dri/renderD128`, and the installed `libva-intel-media-driver` exposes H.264, HEVC and VP9 decoding through VA-API. It does not expose AV1 decoding on this GPU. A first check is:
+
+```
+vainfo --display drm --device /dev/dri/renderD128
+```
+
+That only says what the driver *can* decode. It does not say what a browser *did* decode. I learned this with Chromium: `chrome://gpu` looked happy, while an H.264 test video still used `FFmpegVideoDecoder` in software. On this installation, Chromium’s VA-API setup did not choose the working render node until I started it with:
+
+```
+chrome --render-node-override=/dev/dri/renderD128
+```
+
+For normal use I put that flag in a **per-user** `chromium-browser.desktop` override under `~/.local/share/applications`, leaving the package’s launcher untouched. Its relevant line is:
+
+```
+Exec=/usr/local/bin/chrome --render-node-override=/dev/dri/renderD128 %U
+```
+
+After fully quitting and relaunching Chromium from that menu entry, `chrome://media-internals` reported `VaapiVideoDecoder` and `kIsPlatformVideoDecoder: true` for a controlled 720p H.264 clip. Sending a URL to an already-running Chromium process would not prove that the new flag took effect. If the DRM device number changes, the launcher needs another look.
+
+Firefox has its own set of preferences in my normal profile: VA-API enabled, AV1 disabled, and hardware video decoding and WebRender forced on. `about:support` reports EGL, DMABUF and the expected decode capabilities. More decisively, a disposable Firefox profile using those video settings played the same local H.264 clip while its decoder log reported successful VA-API initialization and decoded frames. That is the difference between “supported” and “used”.
+
+So both browsers decode H.264 in hardware. One caveat matters in practice: a site can choose AV1, which this UHD 620 cannot decode in hardware. The codec, not just the browser, determines the result.
+
+## Bluetooth Audio to the MUVO
+
+My Creative MUVO 2c works as a Bluetooth speaker, but its route to Xfce’s volume control is longer than the route on many Linux desktops:
+
+```
+Bluetooth controller → paired MUVO → FreeBSD Bluetooth audio
+    → virtual_oss (/dev/dsp9) → PulseAudio OSS sink → Xfce applications
+```
+
+The paired device has a local name in `/etc/bluetooth/hosts`. I am leaving hardware addresses and pairing material out of the article, since pairing is specific to your own speaker. On this machine, `/etc/rc.conf` contains:
+
+```
+hcsecd_enable="YES"
+virtual_oss_configs="muvo"
+virtual_oss_muvo="-S -C 2 -c 2 -r 48000 -b 16 -s 16ms -R /dev/null -P /dev/bluetooth/muvo -d dsp9"
+```
+
+`virtual_oss` itself is part of the base system on FreeBSD 15.1, including its rc.d script. The `virtual_oss_bluetooth` package only adds the Bluetooth backend. `virtual_oss_enable` stays at its default of `NO`, so nothing starts at boot. When I want the speaker, I run `muvo-connect.sh`, a crude little script that does the trick. It starts Bluetooth, `hcsecd` and the named `virtual_oss` instance, then builds the PulseAudio side:
+
+```
+pactl load-module module-oss device=/dev/dsp9 sink_name=muvo
+pactl load-module module-remap-sink sink_name=muvo_volume master=muvo
+pactl set-sink-volume muvo_volume 70%
+pactl set-default-sink muvo_volume
+```
+
+The extra `module-remap-sink` layer gives the speaker a PulseAudio volume of its own, and that is what the Xfce volume control talks to. The script also moves any stream that landed on the raw `muvo` sink over to `muvo_volume`. Streams already playing on the laptop speakers stay where they are, so a running video needs a restart or a quick move in `pavucontrol`. `muvo-connect.sh stop` points the default back at `dsp0`, unloads both modules and stops the `virtual_oss` instance. Bluetooth itself keeps running.
+
+This is a working arrangement, but those `dsp9` and device-name choices describe **my** host, not a magic universal number. If you build the same path, inspect `/dev/sndstat` and `pactl list short sinks` at each step. Bluetooth audio is something I switch on when I want it, not something I keep active all day.
+
+## The Webcam: One Zoom Call, No Drama
+
+The built-in camera is the easiest part of this article. The `webcamd` package runs the Linux UVC driver in userspace and exposes the camera as a V4L2 device. Two pieces of configuration are needed:
+
+```
+sysrc webcamd_enable="YES"
+pw groupmod webcamd -m chofstede
+```
+
+The package’s devd rules start `webcamd` when the camera appears, and it creates `/dev/video0` and `/dev/video1`, owned by the `webcamd` group. The second node carries metadata, not a picture, so applications should use `video0`. Log out and back in after the group change. `v4l2-ctl --list-devices` from `v4l-utils` is the quick check that the camera is there.
+
+The real test was a 45-minute Zoom call in Firefox this morning. The camera worked for the whole call, and I didn’t have to think about it once. That is how it should be.
+
+## Power: About 3 W at Idle
+
+At idle, `powermon` shows me **roughly 3 W for the CPU package**, and the screenshot above catches an even lower reading. That is the CPU package only, not the whole laptop: the display, radios and everything else come on top. My older article measured at a different point in the configuration, so the two numbers are not a before-and-after comparison. The configuration also retains an Intel display workaround for reliability. I am not going to trade a working resume for a prettier idle number.
+
+This machine currently uses Intel Speed Shift with an EPP of **50** and the `Cmax` idle policy. The resolved CPU idle level is C8. I disabled the older `powerd` service after checking that Speed Shift was already controlling frequency:
+
+```
+# /etc/rc.conf
+powerd_enable="NO"
+performance_cx_lowest="Cmax"
+economy_cx_lowest="Cmax"
+```
+
+To see the *current* state rather than assume those lines had the intended effect:
+
+```
+sysctl dev.hwpstate_intel.0.epp hw.acpi.cpu.cx_lowest
+sysctl hw.acpi.acline hw.acpi.battery.rate
+```
+
+`hw.acpi.battery.rate` only means something on battery, and only after the workload has settled.
+
+## ZFS, PF and a Private VM Network
+
+The T480 boots from an NVMe SSD into ZFS. `zroot` currently uses `lz4` compression and has `atime` off. FreeBSD’s stock daily scrub check is off by default. My `/etc/periodic.conf` turns it on for `zroot` with a 35-day threshold, but only when `hw.acpi.acline` says the laptop is on AC power. Since `periodic.conf` is just shell, that is a three-line `if`:
+
+```
+daily_scrub_zfs_enable="NO"
+if [ "$(/sbin/sysctl -n hw.acpi.acline 2>/dev/null)" = "1" ]; then
+    daily_scrub_zfs_enable="YES"
+fi
+```
+
+A scrub that has already started keeps running if I unplug the laptop. A sleeping or powered-off laptop can miss that nightly cron run, so I still check `zpool status` myself. My `/etc/sysctl.conf` also requests 4 KiB minimum sectors for *future* ZFS vdev creation. That knob does not change the geometry of the existing pool.
+
+The rest of that sysctl file is deliberately small: S3 for lid and sleep button, process visibility limited across user IDs and groups, randomized PIDs, and bridge-filter settings below. Those privacy settings can make an unprivileged service check look incomplete, so I use `sudo` when I need a full process view. I did not add a page of TCP or scheduler “optimizations” to achieve the idle reading.
+
+I also keep a private `bhyve` network on `bridge0`, with `dnsmasq` serving guests and PF providing NAT through either Wi-Fi or Ethernet. That is why this workstation’s firewall is more involved than a laptop that only browses the web:
+
+```
+# /etc/rc.conf, abbreviated
+cloned_interfaces="bridge0"
+ifconfig_bridge0="inet 192.168.87.1 netmask 255.255.255.0"
+gateway_enable="YES"
+vm_enable="YES"
+vm_dir="zfs:zroot/bhyve"
+dnsmasq_enable="YES"
+pf_enable="YES"
+pflog_enable="YES"
+```
+
+`dnsmasq` binds to `bridge0` and hands out addresses in `192.168.87.100` to `.150`, advertising `192.168.87.1` as router and DNS server. The key shape of `/etc/pf.conf` is:
+
+```
+uplinks = "{ wlan0 em0 }"
+vm_net = "192.168.87.0/24"
+set skip on lo0
+nat on wlan0 inet from $vm_net to any -> (wlan0:0)
+nat on em0 inet from $vm_net to any -> (em0:0)
+block in log all
+block in log quick on $uplinks inet from $vm_net to any
+pass out all keep state
+pass in quick on bridge0 all keep state
+pass in on $uplinks inet proto udp from any port 67 to any port 68
+pass in on $uplinks inet6 proto udp from any port 547 to any port 546
+pass in inet proto icmp all
+pass in inet6 proto ipv6-icmp all
+```
+
+PF blocks unsolicited inbound TCP and UDP connections on the physical interfaces, permits outbound traffic with state, trusts the VM bridge, and NATs that subnet on either `wlan0` or `em0`. The DHCP and ICMP exceptions allow normal client networking, IPv6 neighbor discovery and path MTU discovery. The `quick` rule drops packets arriving from a physical uplink while claiming to originate in my private VM subnet. In `/etc/sysctl.conf`, bridge filtering is done on `bridge0` rather than on every member as well:
+
+```
+net.link.bridge.pfil_bridge=1
+net.link.bridge.pfil_member=0
+```
+
+This arrangement has consequences. `sshd` is enabled, but a new SSH connection from the physical LAN is blocked by PF unless I add a rule. The VM bridge is trusted, so guests can reach host services. It is not a guest-isolation design. If you do not run VMs, you do not need to copy this bridge, forwarding, DNS or NAT setup. If you do, read and validate your complete PF ruleset before loading it, especially while connected remotely.
+
+## Chezmoi: Familiar Dotfiles, FreeBSD-Specific Behavior
+
+My [chezmoi and Git article](https://hofstede.it/chezmoi-and-git-dotfiles-without-pretending-every-machine-is-the-same/) explains why I keep source state and machine state separate. On this laptop, chezmoi points to the `freebsd-workstation` branch of my dotfiles repository. It manages fish, Neovim, Git, SSH configuration, Atuin, the OpenPGP card-state file and other small parts of my home directory.
+
+The branch is not a blind copy of my Linux setup. `.chezmoiignore` excludes `systemd` files, Linux shell startup files, Konsole state and other inappropriate paths when `.chezmoi.os` is `freebsd`. Templates select `/usr/local` program paths and the FreeBSD `oct-git` wrapper. The SSH template points my Git host at the card agent’s socket. The card-state template uses `Pinentry` on FreeBSD, rather than assuming a Linux keyring is present.
+
+That is the practical value of a FreeBSD branch: I can share the preferences that make my shell and editor feel like mine without asking a FreeBSD machine to behave like Fedora. `chezmoi diff`, `chezmoi status` and `chezmoi ignored` are the useful commands when bringing that branch onto another installation.
+
+## A Rust OpenPGP Card Stack for SSH and Git
+
+For card-backed operations I use three Rust tools from the [OpenPGP Card project](https://codeberg.org/openpgp-card): `oct` to inspect and administer cards, `oct-git` to sign Git data, and `openpgp-card-ssh-agent` for SSH authentication. I wrote [FreeBSD ports for those tools](https://codeberg.org/Larvitz/freebsd-openpgp-card-ports), but this laptop currently runs my existing FreeBSD binaries from `~/.cargo/bin`. `pcsc-lite` and `ccid` provide the smart-card plumbing, with `pcscd` enabled at boot. My local `pcscd` runs with `--disable-polkit`. Think about that one before copying it.
+
+The agent starts at Xfce login through a desktop entry. Its `Exec` points to a small wrapper, because `.desktop` files do not expand shell variables like `$XDG_RUNTIME_DIR` in that field. The wrapper creates a private directory, puts the pinentry helper on `PATH` and starts the agent on a Unix socket, unless this login already has one:
+
+```
+#!/bin/sh
+set -eu
+
+: "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR must be set by the desktop session}"
+socket_dir="$XDG_RUNTIME_DIR/openpgp-card"
+socket="$socket_dir/ssh-agent.sock"
+umask 077
+mkdir -p "$socket_dir"
+chmod 700 "$socket_dir"
+
+# The Rust card tools look for an executable named pinentry on PATH.
+PATH="$HOME/.local/libexec/openpgp-card:$PATH"
+export PATH
+
+# An existing socket means this login already runs an agent.
+if [ -S "$socket" ]; then
+    exit 0
+fi
+if [ -e "$socket" ]; then
+    echo "Refusing to replace unexpected path: $socket" >&2
+    exit 1
+fi
+
+exec "$HOME/.cargo/bin/openpgp-card-ssh-agent" -H "unix://$socket"
+```
+
+The runtime directory is fresh on every login, so an existing socket means the agent is already running in this session. The check stops a second launch from replacing it.
+
+My SSH configuration selects that socket with `IdentityAgent` for the Git host. Git’s `gpg.program` points to a wrapper around `oct-git` that puts my GTK pinentry on `PATH`. The card-state configuration asks for the PIN through `Pinentry`. SSH to my Forgejo instance authenticates with the card, and signed commits carry a real PGP signature. Global `commit.gpgsign` is **off**: I sign when I ask for it.
+
+One trap: GnuPG’s `scdaemon` can take exclusive control of the card. On this laptop, `oct list` found no card while `scdaemon` held it, then found it immediately after `gpgconf --kill scdaemon`. I keep GnuPG installed for other OpenPGP work, but use the Rust tools as the normal card SSH and Git path. If your own card seems to vanish, check the competing card daemon before reinstalling three Rust tools.
+
+## Agents on the Laptop
+
+I do agentic development on this machine as well. I use **Codex** and **Crush** here, the latter with models through OpenRouter. The models run elsewhere. The laptop is my terminal, browser, editor and build environment for that work.
+
+That workload is a useful test of the whole desktop. It touches SSH authentication, Git signing, browsers, editor configuration, network access and ordinary package tooling. All of those pieces work together here. The machine has stopped feeling like a FreeBSD demonstration and started feeling like a laptop again.
+
+## If You Are Setting Up Your Own T480
+
+Use this as a map, not a file to paste wholesale. The order I would follow is:
+
+1. Get the Intel DRM driver and Xorg/Xfce session working, then confirm that /dev/dri/renderD128 exists.
+2. Install firmware for the wireless adapter actually fitted to your T480, then check the negotiated band and mode with ifconfig.
+3. Check vainfo, then check a real browser decoder. A capabilities page alone is insufficient.
+4. Add Bluetooth audio only if you need it, and trace each hand-off from the paired device to /dev/dsp* to the PulseAudio sink.
+5. Measure power under repeatable conditions before copying loader or CPU settings from somebody else’s machine.
+6. Bring in dotfiles and card tooling after the basic desktop and PC/SC service are stable.
+
+My old post described the work required to make this T480 viable. This one describes the result: a FreeBSD laptop with Wi-Fi, browsers, a webcam, a speaker, smart-card authentication, development tools and low idle *CPU-package* power, where I can open the lid and get on with the day. That is exactly what I wanted from it.
+
+#### Comments
+
+You can use your [Mastodon](https://joinmastodon.org) or other ActivityPub account to comment on this article by replying to the associated [post](https://burningboard.net/@Larvitz/117445592016534323).
+
+Search for the copied link on your Mastodon instance to reply.
