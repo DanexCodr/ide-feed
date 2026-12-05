@@ -1,92 +1,65 @@
-> **tl;dr** [tabnet](https://github.com/fzakaria/tabnet) is a private network
-> you join by opening a browser tab and leave by closing it. You sign in once
-> at the door, and after that every tab on the network knows who you are.
-> Try it at [tabnet.exe.xyz](https://tabnet.exe.xyz).
+As a software developer, I’m forced to use the terminal for a large portion of my daily work. As a result, I’ve become frighteningly good at typing arcane commands into a black box on my screen. But despite my comfort with the terminal, I’ve always found command line apps to be inferior to their GUI counterparts on every axis besides composability. In fact, I take every opportunity to replace my workhorse command line apps with GUI apps, even if I have to pay good money for the privilege.
 
-I remember reading the post on [The New Internet](https://tailscale.com/blog/new-internet)
-by [Avery Pennarun](https://apenwarr.ca/) co-founder and CEO of Tailscale and thinking
-please bring this idea to fruition.
+There is much to complain about when it comes to the modern command line, but this post is about my biggest beef with the ecosystem: in the year 2026, when you can rent superhuman intelligence for $20/month, terminal emulators *still* don’t support complex scripts.
 
-> **Aside**
-> Tailscale is hands-down one of the few products I have used and immediately
-> felt like the experience was incredibly polished.<sup>[1](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:exe)</sup>
+That means you can’t type Hindustani, Nepali, Persian, or Thai into your terminal. Urdu? Also no. Bengali? Kannada? Tamil? Nope, nope, and nope. In fact, you can’t type *any* Indic or RTL script into your terminal without potentially breaking your whole session. Forget typing, sometimes you can’t even *view* complex scripts in the terminal without breaking your whole session.
 
-I loved the idea of bringing back LAN-style networking to the broader internet but I always
-wondered why it had to be so small and fragmented.
+This might not seem like a big deal if you only interact with computers in English, but some of us feel Very Big Feelings when the limitations of technology force us to abandon our languages and, as a result, our identities and cultures.
 
-As the *old Internet* has become incredibly commoditized, the appeal of a new Internet
-built upon its ashes appeals to me greatly.
+In most cases, trying to display complex scripts in your terminal emulator will result in incorrectly rendered, unreadable text. Trying to type them will usually result in the emulator getting confused, losing track of the cursor position, printing broken Unicode characters that you can’t erase, getting into an unusable state, or simply crashing. Sometimes you can get out of trouble by resetting your session with a `Ctrl-L`, other times you have to give up and start afresh with a new session.
 
-The increase of either paid *shills* or AI-generated content has given a lot of credibility
-to the [Dead Internet Theory](https://en.wikipedia.org/wiki/Dead_Internet_theory), priming
-us for the rebirth of a more authentic, user-driven internet.
+Here’s one of my favorite Hindustani verses, rendered in Devanagari:
 
-I am ready. Let me in and connect to this new network.
+Any modern browser or GUI toolkit will render this correctly. If yours does not, here’s a screenshot of what it should look like:
 
-We must make one sacrifice however to join this new network: our privacy at the door.
+![rekhta-bood-o-bash](https://media.ankursethi.com/images/rekhta-bood-o-bash.width-1280.png)
 
-I appreciate, use and acknowledge the usefulness of anonymous browsing and communication,
-but I am willing to trade that for the benefits of a more connected and user-driven network.
+Here’s how the macOS Terminal.app renders this:
 
-The beauty of having two Internets is that I can always go back to the original when I want
-to submerge myself in [4chan](https://www.4chan.org/)-style discussions and content.
+![macos-terminal](https://media.ankursethi.com/images/macos-terminal.width-1280.png)
 
-What if going back were as easy as closing a tab?
+Here's iTerm, my terminal emulator of choice on my work computer:
 
-Every overlay network, Tailscale included, I have used wants to be installed: a client, a daemon,
-or an app on my phone. It’s also pretty coarse generally, making my whole machine part of the network.
+![iterm](https://media.ankursethi.com/images/iterm.width-1280.png)
 
-Where is the new Internet that was promised? You can join and create small [tailnets](https://tailscale.com/docs/concepts/what-is-tailscale)
-but you must be invited and it is a closed ecosystem by design.
+Here’s Ptyxis, the default terminal on GNOME:
 
-Here is my vision for such a network: a single, overlay network that anyone can
-join by proving who they are at the door.
+![ptyxis](https://media.ankursethi.com/images/ptyxis.width-1280.png)
 
-In such a network, services would never need to implement their own authentication mechanisms.
-You have already logged in at the front door.
+Here’s KDE’s Konsole:
 
-I built [https://tabnet.exe.xyz/](https://tabnet.exe.xyz/) a proof-of-concept for this idea.
+![konsole](https://media.ankursethi.com/images/konsole.width-1280.png)
 
-In tabnet the tab is the member. Open the page, sign in, and that one tab is
-on the network. Close it and you are off, and everything you were serving goes
-with you. The old Internet is one tab away.<sup>[2](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:ephemeral)</sup>
+Here’s the built-in VSCode terminal:
 
-[![The sign-in page of tabnet. Under the heading "Sign in to join" are two buttons, "Sign in with GitHub" and "Sign in with exe.dev", each with a line under it saying what the other members will see: a GitHub username, or an email address.](https://fzakaria.com/assets/images/derived/tabnet-door-1404w.webp)](https://fzakaria.com/assets/images/tabnet-door.webp)
+![vscode](https://media.ankursethi.com/images/vscode.width-1280.png)
 
-The site leverages Tailscale’s client compiled to WebAssembly to
-create a temporary network interface within the browser.
+(Notice how the text editor component renders the verse correctly, but the terminal garbles it beyond comprehension.)
 
-A few seconds after signing in, the tab has an address on the network
-and can communicate with other tabs.
+And finally, here’s Ghostty:
 
-**Nothing is installed, and closing the tab leaves the network.**<sup>[3](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:account)</sup>
+![ghostty](https://media.ankursethi.com/images/ghostty.width-1280.png)
 
-The design is fairly simple and perhaps not overwhelmingly novel but I have not seen it used in this way before.
+In my testing, the only terminal emulator that makes a fair attempt at rendering Devanagari is [ConEmu](https://conemu.github.io) on Windows. I’m grateful to the author for at least attempting to support complex scripts, even if it doesn't always work perfectly.
 
-I am running a small [Headscale](https://headscale.net) instance on [exe.dev](https://exe.dev) to manage the [Wireguard](https://www.wireguard.com) network: hand-out keys to the tabs as they join.
+![conemu](https://media.ankursethi.com/images/conemu.width-1280.png)
 
-In order to facilitate communication between tabs, the server is also acting as a relay for the packets,
-forwarding them between tabs that cannot connect directly due to browser limitations.<sup>[4](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:udp)</sup>
-The relay is Tailscale’s DERP server and the information proxied is encrypted end-to-end.
+(I had to create a whole new Windows 11 VM for this one screenshot. Please appreciate my dedication to this blog post. Also, apologies for the weird fuzzy screenshot. Windows VMs on ARM Macs are fiddly.)
 
-> **Aside**
-> The tabs are assigned IPv4 address from `100.64.0.0/10` which limits the number of tabs that can be on the network simultaneously to about 4 million.
-> Each tab also gets an IPv6 address from a /48, so a v6-only network removes this limitation.
+Of course, I understand the complex technical and social reasons why terminal emulators can’t (and probably won’t) support complex scripts like Devanagari anytime soon. Here’s Mitchell Hashimoto writing about his attempts to support [grapheme clustering in Ghostty](https://mitchellh.com/writing/grapheme-clusters-in-terminals) ([archive link](https://web.archive.org/web/20261025001936/https://mitchellh.com/writing/grapheme-clusters-in-terminals)):
 
-If you are interested in the source code, you can find it on [GitHub](https://github.com/fzakaria/tabnet).
+There’s a solution to this problem: [mode 2027](https://toppk.github.io/revenant/tdn/text/graphemes/). Hashimoto again:
 
-Is this proof-of-concept useful?
+However, only three terminals appear to support this protocol: Ghostty, Contour, and Foot. Further, from what I understand, it’s not enough for terminals to support mode 2027, individual programs running inside those terminals must opt into the feature too. Additionally, enabling mode 2027 in Ghostty by setting [`grapheme-width-method`](https://ghostty.org/docs/config/reference#grapheme-width-method) to `unicode` does nothing to change how it handles Devanagari. Perhaps grapheme clustering is not the only feature terminal emulators must add in order to support complex scripts?
 
-It definitely has some warts. Although the premise of authentication at the front-door is appealing,
-the current implementation puts a lot of trust onto the coordination server as it can give
-out false identities.<sup>[5](https://fzakaria.com/2026/11/30/tabnet-an-intranet-you-join-by-opening-a-tab#fn:lock)</sup>
+I’m sympathetic to the hurdles developers face when trying to support more languages and scripts in their terminal emulators, but that doesn’t make me any less upset about the state of things. And it most certainly doesn’t make it easier for me to `grep` for a Hindustani word in my notes directory.
 
-But don’t let simple warts overshadow potential usefulness of the concept, and *fun*.
-LAN parties were fun. We are still allowed to have fun.
+In contrast to command line apps, GUI apps on all modern operating systems allow me to use the three scripts I read and write—Latin, Devanagari, and Gurmukhi—across the OS. I can use them in filenames, app names, input fields, even passwords and settings. Cross-platform GUI apps such as Obsidian allow me to take notes using whatever combinations of scripts my heart desires. Telegram, Signal, and WhatsApp let me text people using whichever language I care to throw at them. My browser allows me to read and write any language on the planet, including a few dead ones.
 
-Imagine the usefulness of this for ephemeral gatherings, where participants can quickly join a
-private network without any setup, share files, and communicate securely, all through their browser tabs.
+Sure, command line apps are useful. Often they can be more powerful than GUI apps, especially when you use them in scripts or compose multiple CLI utilities together in a shell. They’re certainly easier and faster to build, for both humans and LLMs. In some cases, for some specific tasks, they’re the only game in town. But for me, whatever upsides they might have don’t quite make up for their inability to speak the languages that are dear to my heart.
 
-I’m keen to see what other creative uses people come up with for this concept.
+For this reason, among many others, my terminal emulator will continue to remain a tool for doing basic work-related tasks that cannot be accomplished via the GUI.
 
-Check it out at [tabnet.exe.xyz](https://tabnet.exe.xyz). Try out the demo apps included and *have fun*.
+I want to emphasize that my rejection of the command line is not a rejection of software that uses text as its primary interface. It’s not a rejection of keyboard-driven applications or UNIX-style composability, either. My rejection of command line software stems from the fact that the modern command line is still stuck emulating hardware from the 70s, even though we already have modern approaches to building powerful, composable text-driven user interfaces that support every language under the sun.
+
+Emacs is perhaps the best example of a text-based user interface done right (though it’s not exactly “modern”). It’s extensible, composable, self-documenting, and far more discoverable than your standard ZSH prompt inside Terminal.app. You can use Emacs to do everything you do in your terminal, but better. In fact, [one way to think of Emacs is that it’s a 2D CLI](https://hongchao.me/cli-and-emacs/).

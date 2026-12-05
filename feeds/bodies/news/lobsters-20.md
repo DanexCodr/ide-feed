@@ -1,82 +1,77 @@
-When I speak to AWS customers, especially developers and technology leaders, the most common question I get is: how do I ship high quality code now? Or it’s variants: how do I avoid shipping slop? What does testing look like now? Do I still need code review for quality? Etc.
+When I first unboxed my ZX Spectrum Next Issue 2, or KS2 as most of us still call it, it felt a little like opening a time capsule. Except this was no relic. There was no yellowed keyboard rescued from an attic, no temperamental machine bought from a car boot sale and crossed fingers when the power went on. This was a brand-new Spectrum.
 
-This is an important question for software of all kinds, but most critical for what I’d call *systems software*. The low-level components that we build other components on top of. Databases, schedulers, object stores. That kind of thing.
+That still feels slightly ridiculous in the best possible way. The **ZX Spectrum Next** takes something inseparable from the early 1980s and somehow makes it feel active again. Not preserved, not recreated for display, but alive.
 
-In this post, I dive into [lease client](https://github.com/marcbrooker/lease-client), a distributed lock client backed by Aurora DSQL or DynamoDB. *lease client* is a useful piece of software in its own right (the [Java predecessor](https://github.com/awslabs/amazon-dynamodb-lock-client) has over 500 stars, and many more downloads), but I primarily built it as an example of what I consider today’s best practices for building correct systems software.
+Owning the KS2 has been a joy because every time I switch it on there is a little of that old Speccy excitement, only without pretending nothing has changed in more than forty years. The Next keeps the personality and quirks that made the Spectrum interesting, then gives developers room to do things that would once have looked absurd.
 
-This code is likely to have the lowest bug density of any code I’ve written in 30 years of writing software for money. And that’s despite me not having read or reviewed a single line of the implementation.
+That is the clever bit. It does not feel like somebody rebuilt an old computer because nostalgia sells. It feels like somebody asked what the Spectrum might have become if people had simply refused to stop developing it.
 
-This post dives into the approach, the tools I used, and the remaining gaps.
+## One Spectrum, rather more than one computer
 
-But first: is this *overengineering*? I think not, for two reasons. First, components like this have an awful lot of leverage. If they have bugs, everything on top of them behaves in an unexpected way. Second, this approach is not particularly expensive. Probably three hours of my time, and a day of [Kiro](https://kiro.dev/)’s time was all it took. That’s less time than it would have taken me to dash out a solid first release two years ago, and the quality bar here is much higher. I wouldn’t set this bar for most business logic code, but for lower-level implementations it seems to be the right one.
+The FPGA at the heart of the Next is a huge part of the appeal. Alternative cores can make the hardware behave like other machines, turning the computer on your desk into a route into parts of computing history that once sat on opposite sides of playground arguments.
 
-Let’s dive into the tools.
+Issue 3 pushes that idea much further. Its larger FPGA gives the project considerably more room for alternative cores, moving the Next beyond the idea of being simply an upgraded Spectrum and further towards becoming a wider retro-computing platform.
 
-## The Tools
+The SAM Coupé is perhaps the most fitting example. Often remembered as the machine that might have carried the Spectrum idea forward at the end of the 1980s, the SAM never found the audience its ambitions deserved. Seeing it represented on the Next feels like an oddly satisfying bit of computing history folding back on itself.
 
-**API Design**. The API is designed to resist misuse, in two key ways. First, we recognize that *leases* only correctly implement mutual exclusion under some timing assumptions (i.e. you have to check you hold the lease, and then do work within a certain amount of time). The `is_valid` API tries to make it as obvious as possible what the requirements are.
+![](https://www.spritefountain.com/wp-content/uploads/2026/08/coupe.webp)
 
-Second, we’ve added a *clock free* fenced write API, which makes it easy to write to the underlying data store while enforcing we hold the lock, in a way that doesn’t make assumptions about time or clock skew.
+Then there is the Commodore 64. Spectrum versus C64 was once serious playground business, despite how absurd that sentence sounds now. The idea of switching between the two on the same modern machine feels wonderfully wrong. Decades of arguments reduced to a menu option.
 
-This is important, because our goal isn’t to write correct software, it’s to enable people to build correct systems. The `Config` object is also defensive, and tries to reject all invalid or illegal configurations.
+The Amstrad CPC belongs in that conversation too. Spectrum, Commodore and Amstrad defined a huge part of British 8-bit gaming between them, and being able to explore those different approaches from one FPGA machine makes the Next more interesting than a souped-up Speccy alone.
 
-**The Spec**. The spec lays out what the client does, its assumptions, and the properties it needs to hold. Everything else grows from the spec. What I mean when I say that this code is *correct* is that it matches the spec. For that to be a useful property, the spec must match the expectations of programmers using this library.
+That does not mean every machine anyone has ever loved is suddenly guaranteed to appear. Atari ST and Amiga support remain the sort of possibilities it is fun to imagine rather than features I would buy a Next expecting. I grew up with an Atari ST and later an Atari Falcon, so of course the thought appeals to me, but speculation is not the same thing as a feature list.
 
-At a high level, the spec is broken into four parts: the *properties* (what we want to hold true), some *assumptions* (things we assume to be true), a structured text description of the protocol, and a *semantics* for the services we build on (i.e. how we expect DSQL and DynamoDB to behave).
+## The old games are only half the point
 
-**Rust**. All of the runtime code is written in safe Rust, which provides a set of basic memory safety properties that help avoid basic issues in the code. We enforce the use of no `unsafe` in our runtime code at build time.
+Retro gaming has never meant pretending games stopped improving sometime around 1992. Modern games can be extraordinary. What keeps pulling me back to older machines is something else: immediacy, constraints and the ingenious things developers did when there was almost no hardware to waste.
 
-**Design**. The code is split into two crates: a no-IO [core](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-core) containing the implementation of the lease algorithm, and a [client](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-client) containing the DSQL and DynamoDB interactions. Both need to be correct, but separating the core allows us to focus correctness work on the fundamental protocol without the messiness of the real world.
+*Head over Heels* remains a perfect example. It is an 8-bit game with an ambition that still feels enormous, full of interconnected rooms, characters and ideas that made the Spectrum seem capable of far more than its specifications suggested. Playing it on the Next is nostalgic, obviously, but it is also a reminder that clever design tends to age rather better than technology.
 
-**Direct proof**. We use the [Aeneas](https://aeneasverif.github.io/projects/) tool chain to translate Rust into Lean (via a few intermediate representations). This approach allows us to prove critical properties of the *actual core code*, not some abstract model of the code. We prove that the core code does not panic, that it implements core timing logic correctly, and some other key properties. This proof depends on the soundness of the Aeneas tool chain.
+![](https://www.spritefountain.com/wp-content/uploads/2026/08/hoh.webp)
 
-**Model Checking**. We use [Veil](https://veil.dev/) on a model of the protocol to check that the protocol we have implemented behaves correctly. This work is done with an exhaustive breadth-first search of the state space that checks at each step that no safety properties have been violated. Our model check works on a small *instance* of the problem (two clients, three, steps, three writes), bounding the number of states it needs to check (this approach should be very familiar if you’ve used TLC to check [TLA+](https://lamport.azurewebsites.net/tla/tla.html) code). Despite the bounding, our model check explores 10,198,126 unique states. Model checking allows us to check concurrency and failure properties that are difficult to prove in Aeneas’s model.
+The more interesting part of the Next, though, is that I do not have to stop with the classics.
 
-**Refinement**. We build a [refinement proof](https://lamport.azurewebsites.net/pubs/abadi-existence.pdf) in Lean which links the abstract Veil model and the model Aeneas extracted from the code. This allows us to use Veil’s proof capabilities to prove (via inductive invariants) some of the temporal properties of the code. Unlike the bounded model checking results, these are real proofs. The most critical properties we prove on this path are *P2* and *P3*, our monotonicity and total ordering properties.
+Games such as *O*, *Black & White*, *Knight Knight* and *Captain Square Jaw* are a huge part of why the machine feels genuinely alive. They are not historical curiosities being rediscovered. They exist because developers still look at Spectrum-style hardware and see things worth making.
 
-> P2: If session S2 acquires the lock after session S1 did, then `S2.fence > S1.fence`. The store’s `fence` never decreases.
-> P3: Every `fenced` operation that succeeds was issued by the session the store named as owner when the operation took effect.
+That changes the relationship with the machine completely. A real 1980s Spectrum inevitably carries its history with it. The Next has that history too, but it also has anticipation. There are still new games to play, demos to watch and programmers finding increasingly unreasonable things to make the hardware do.
 
-**Inductive invariants**. We prove inductive invariants for key properties like `P1` (our mutual exclusion property) on the Veil model, extending our confidence in the protocol to instances of all sizes. This proof currently adds a [cvc5](https://cvc5.github.io/) to our trusted compute base, but I expect that with more agent time we could prove these same properties with Lean.
+Some Next software can look astonishingly removed from what most of us once thought a Spectrum could manage. That does not magically turn it into an Amiga or Atari ST, nor does it need to. It shows what happens when decades of accumulated knowledge meet an architecture whose limits were once treated as fixed.
 
-**Deterministic simulation**. Using [turmoil](https://docs.rs/turmoil/latest/turmoil/), we run deterministic simulation tests on the core library and async driver. These tests inject failures, different timing conditions, and different patterns of API use. The tests run against simulated store implementing the semantics we require DSQL and DynamoDB to implement for us. The simulations also force 15 rare protocol transitions to occur, making sure that they aren’t missed.
+## The community is the machine
 
-**Runtime monitoring**. As the deterministic simulations run, we use the same Lean code that checks each state in our model checking phase to check that the simulation state is legal. Conceptually similar to [PObserve](https://github.com/p-org/PObserve), but at test time. This approach lets us test that each simulation run only follows transitions formally allowed by our model.
+The thing I love most about the ZX Spectrum Next is not really the specification sheet. It is why the machine exists at all.
 
-**Mutation testing**. At the proof level, model checking level, and deterministic simulation testing level we check that the tests fail if things are changed. This helps us test whether our proof is vacuous (i.e. proves something uninteresting), and whether our model checking and simulation catches actual bugs. Beyond mutation testing, we also check for non-vacuity in a few other ways, including: making sure our Lean code has no `sorry` and no new axioms, cross-checking the monitor’s correctness definition against the proof, and injecting a false condition into the proof and checking that the proof fails.
+This is hardware born from people caring far too much about a computer from 1982. I mean that entirely as a compliment. Engineers, developers, artists and players decided the Spectrum still had somewhere to go and then did the difficult bit of actually building it.
 
-**Unit testing**. No software correctness practice would be complete without some basic low-level unit tests. These are fast, cheap to run, and can easily find simple regressions in the code. Property-based testing is used for some properties (like the round-trip of the state codec, and strongly rejecting invalid stored states).
+That care is visible in the finished KS2. It does not feel like a novelty computer designed to be photographed beside an old cassette case. It feels polished and deliberate while still leaving room for firmware, new software and community projects to keep changing what it can do.
 
-**Integration testing**. As a final step, we test the code against real DynamoDB and DSQL tables.
+That is also what connects it most strongly to the original Spectrum. Sinclair’s machine put a programmable computer into an extraordinary number of ordinary homes. The interesting question was never simply how powerful it was. It was what somebody might decide to make with it.
 
-**Assumptions**. By its very nature, this code makes some assumptions about some things it depends on. Every proof and test is in context of these assumptions.
+The Next understands that.
 
-> A7: Lock records are never deleted while any session or fenced resource might still use their fence.
+## A future built from an old idea
 
-Others come from the definition of *leases*, and are assumptions behind the very idea of using time for mutual exclusion.
+Issue 3 makes the future of the project even more intriguing. A larger FPGA and more space for alternative cores move the Next further towards being a platform for retro computing rather than one upgraded Spectrum with a particularly ambitious feature list.
 
-> A1: Each client’s monotonic clock runs at a rate within `[1-ρ, 1+ρ]` of real time.
+I still enjoy imagining where that might eventually lead. An Atari ST core would make me grin. An Amiga core would probably consume an irresponsible amount of my time. Neither is something I need in order to justify the machine, though.
 
-One subtlety around assumptions is that only some of the properties depend on some of the assumptions. For example, our mutual exclusion property `P1` depends on bounded clock drift (`A1`), but our monotonicity and fence ordering properties do not.
+The fun is that the Next encourages that kind of thinking in the first place.
 
-**Dependencies**. We assume that the backend store, DSQL or DynamoDB, behave as documented in some key ways. Mostly this comes down to *linearizable reads*, and *compare-and-swap* offering strict serializability (which, for DSQL, requires us to structure the schema in a way that a CAS always results in *write-write* conflict). These aren’t edge cases for either database, so we’re not depending on unusual functionality here.
+My KS2 already does what I wanted it to do. It plays the Spectrum games I grew up with, gives me new Spectrum games to play and lets developers explore ideas that would have seemed ridiculous when the original rubber-key machine appeared.
 
-**Not all properties are proven**. Specifically, our ‘no spurious loss’ property `P5` is only model checked. This is a liveness property and not a safety one, but there’s still a gap here which appears like it could lead to live lock if the model checker misses a case.
+Anything beyond that is a bonus.
 
-*Is this code bug free?* No, that seems unlikely. But, as I said above, I’m pretty sure this is the lowest bug density code I’ve ever written.
+## More than nostalgia
 
-*How much expertise does it take to build this way?* Some, in knowing what you need to ask for in the first few prompts, but not much. You don’t need to be able to read or write Lean, or even really know what terms like *proof* and *bounded model checking* mean exactly. In my mind, this is the biggest single technical advancement of the agentic coding era: advanced correctness tools are now usable by non-experts.
+The ZX Spectrum Next works because it does not ask the Spectrum to remain frozen in 1982.
 
-This was my first prompt:
+It respects where the machine came from, right down to the strange pull of loading an old favourite, but it also accepts that preservation becomes far more interesting when people are still creating.
 
-> I want to build a version of https://github.com/awslabs/amazon-dynamodb-lock-client in Rust, supporting both DynamoDB and DSQL. I really want a great formal verification story. But it seems Verus doesn’t work well with this kind of distributed thinking, and it’s not clear how to connect a Lean+Veil story to the Rust code reliably. Maybe https://hydro.run/ would help. Let’s start by brainstorming the approach to verification.
+That is why the Next belongs so naturally on SpriteFountain. Retro gaming never actually stopped. Old machines keep acquiring new software, new hardware, new communities and occasionally entirely new versions of themselves.
 
-A bit of back-and-forth followed, but none of it requiring deep expertise beyond what most distributed systems developers could learn. But what you do need to be clear on is what problem you’re trying to solve. “Go build something” isn’t going to achieve what we need.
+The Speccy is one of the best examples.
 
-*Do you understand this code?* In a sense, yes. I understand the properties and assumptions, and understand the lease protocol well. In another sense, no. The Rust code is an implementation detail I haven’t read, and I don’t understand the details of how it works. In a deeper sense, I think I understand this project more deeply than most code I wrote, because I could focus on properties and assumptions (as I wrote about in [What does it mean to understand what we built?](https://brooker.co.za/blog/2026/11/16/understanding.html).
+More than forty years after the original ZX Spectrum appeared, people are still programming for it, rebuilding it, arguing about it and asking what it might do next.
 
-*Why Aeneas and not Verus?* Aeneas seemed like a better fit for this kind of code, while Verus seems like a better fit for things that do more low-level bits-and-byte work (especially with *unsafe*). I’m not 100% sure I made the right decision here, but I do like Aeneas’s approach.
-
-*What about bugs in the prover? Don’t people find Lean bugs all the time?* I’d recommend reading [Leo’s posts on this topic](https://leodemoura.github.io/blog/2026-8-24-postmortem-for-the-kernel-soundness-bug-hunt/) and learning about the [verified kernels](https://leodemoura.github.io/blog/2026-10-15-lean-now-ships-with-verified-kernels/). But there are risks here: Lean could be broken, Veil could be broken, Aeneas could be broken, our CPU could be broken, etc. If I was a mathematician, I’d be spending a bunch of time thinking about those things. But I’m an engineer, and so I get to do something much less absolute. I get to compare this to the past: is this a higher bar for correctness than what I could have achieved without these tools. The answer is unequivocally *yes*.
-
-*How do I learn to do this?* Try it. That’s the first step. Pick something you want to build, and work with your favorite coding agent to build it this way. If you want to know more about what we do at AWS, check out the S3 team’s [great pair](https://www.amazon.science/publications/using-lightweight-formal-methods-to-validate-a-key-value-storage-node-in-amazon-s3) [of papers](https://www.amazon.science/publications/validating-a-high-performance-cloud-object-store-with-lightweight-formal-methods) about applying formal methods to systems software. We did a survey in [2025](https://cacm.acm.org/practice/systems-correctness-practices-at-amazon-web-services/) and [2015](https://cacm.acm.org/research/how-amazon-web-services-uses-formal-methods/), but much of what we say there is a bit stale.
+I cannot think of a better legacy than that.
