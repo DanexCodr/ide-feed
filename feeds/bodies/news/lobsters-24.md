@@ -1,161 +1,311 @@
-This article introduces [Lynx](https://github.com/josevalim/lynx), a project that allows us to formally verify Erlang/Elixir programs using Lean.
+I wrote about [power tuning my ThinkPad T480 on FreeBSD](https://hofstede.it/freebsd-150-on-the-thinkpad-t480-efficient-stable-and-8-hours-on-battery/) last year. That was the article you write when a laptop is still a project: get the graphics driver loaded, persuade the wireless card to connect, measure battery drain, repeat. My T14s later became my main writing machine, but the T480 stayed on my desk. Recently I brought it back into regular use.
 
-You write laws in Erlang/Elixir, which are automatically translated to Lean, and you write proofs in Lean. The laws and proofs are combined and verified by Lean’s kernel. In other words, laws state the properties you expect from your code, and the proofs are written about the actual Erlang/Elixir code, instead of a model (which may drift) or a compilation artifact (which typically checks lower-level guarantees).
+The interesting thing now is how uninteresting it feels. I log in to Xfce, join my 5 GHz network, watch a video in Firefox or Chromium, sit through a Zoom call, send audio to my Bluetooth speaker, sign a Git commit with my card and work with coding agents. It all runs on FreeBSD. There are machine-specific details behind that sentence, so this is both a status report and a set of notes for another T480 owner.
 
-We have used Lynx [to validate that Erlang’s `json` implementation roundtrips](https://github.com/josevalim/lynx/blob/main/examples/otp/json.exs), [to guarantee functions in Elixir’s Task module do not leave trailing messages in your inbox](https://github.com/josevalim/lynx/blob/main/examples/elixir/task.exs), to uncover bugs and gaps in Elixir’s type system (more on this soon), and more.
+**The short version:** FreeBSD 15.1-RELEASE-p4, Xfce 4.20, Intel graphics, an AX210 Wi-Fi card, and an idle CPU-package reading around **3 W in `powermon`**. It is a perfectly usable laptop for what I do, and it has been crazily stable.
 
-> At Dashbit, we help startups and enterprises adopt and grow their Elixir teams. We work with a limited number of clients and use our shared experiences to improve the Elixir ecosystem. [Get in touch](https://dashbit.co/#contact) to learn how our team of experts can take your use of Elixir to the next level.
+## The Machine Today
 
-## Why proof assistants?
+| Component | What is in this T480 |
+| --- | --- |
+| CPU | Intel Core i7-8550U, four cores and eight threads |
+| Memory | 32 GiB |
+| Graphics in use | Intel UHD Graphics 620 with `i915kms` and Xorg |
+| Other GPU | NVIDIA GeForce MX150, present but not used by this desktop |
+| Wireless | Intel AX210 with `iwlwifi` |
+| Storage | NVMe SSD, ZFS root |
+| Sound | FreeBSD OSS, PulseAudio and `virtual_oss` for Bluetooth |
+| Desktop | Xfce 4.20 on X11, started by SDDM |
+| System | FreeBSD 15.1-RELEASE-p4 |
 
-Developers use different techniques daily to verify their software is correct: code review, automated tests, fuzzing, type systems, and more. Some of these techniques fall under formal verification: they provide mathematical guarantees about the behavior of a program. Arguably, the most widespread form of formal verification is the use of static type checking with sound type systems.
+That is not new hardware. It does not need to be. The keyboard, ports and repairability are still good reasons to keep a T480 around, and the four-core Intel CPU remains plenty for browsers, terminals, writing and development.
 
-Type systems do encode some guarantees about our programs, but they are often not expressive enough to encode properties we care about. For example, let’s take a function that receives a list of integers and returns a sorted list of integers. Most type systems would allow us to type this function as `List[Int] -> List[Int]`. However, an implementation that simply returns the empty list would satisfy the type above.
+These are the relevant installed packages, grouped by job rather than copied from the machine’s several-hundred-line `pkg info` output:
 
-In order to guarantee our sorting algorithm is actually behaving as expected, we may think of additional properties beyond its type signature, such as:
+| Job | Packages installed here |
+| --- | --- |
+| Desktop and graphics | `xfce`, `sddm`, `xorg-server`, `drm-latest-kmod`, `gpu-firmware-intel-kmod-kabylake`, `xf86-input-libinput` |
+| Wireless | `wifi-firmware-iwlwifi-kmod-ax210`, `iwmbt-firmware` |
+| Browsers and video | `firefox`, `chromium`, `libva-intel-media-driver`, `libva-utils`, `mesa-dri`, `mpv` |
+| Webcam | `webcamd`, `v4l-utils` |
+| Bluetooth and sound | `virtual_oss_bluetooth`, `pulseaudio`, `pavucontrol` |
+| Card, Git and dotfiles | `pcsc-lite`, `ccid`, `pinentry-gtk2`, `git`, `chezmoi` |
+| Work | `codex`, `crush`, `fish`, `neovim`, `tmux`, `rust`, `go`, `powermon` |
 
-- Ordering: Every element in the output list is less than or equal to the element that follows it (except for the last one)
-- Preservation: Every element in the input list appears in the output list the same number of times, and no new elements are introduced
-- Idempotence: Sorting a list twice gives the same result as sorting it once
+The OpenPGP Card tools are not in that list: on this machine they live under `~/.cargo/bin`. More on those below.
 
-Some techniques, such as [property-based testing](https://propertesting.com), allow us to test these properties by generating many input values, often at random, and executing our code looking for counterexamples. However, since they can only finitely check many inputs from infinitely many options, they cannot ensure the absence of errors. Also note the exact inputs generated are an important part of the specification: a property that only generates empty lists as inputs would most likely accept a sorting implementation that always returns an empty list.
+## Graphics and the Desktop
 
-On the other hand, formal verification can guarantee a property holds *for all* possible specified input values. Proof assistants, in particular, allow us to write those proofs in an expressive logic, with every step checked by a small trusted kernel. This is precisely what Lynx enables. In practice, Lynx doesn’t replace the techniques mentioned here, but rather augments them.
-
-## A quick example
-
-You can install [Lynx as a Hex package](https://github.com/josevalim/lynx#installation). The quickest way to get started is by using Lynx with ExUnit to run proofs using the built-in test runner.
-
-Save this example as `test/laws/sum_test.exs`. It defines a recursive sum and proves that the empty list sums to zero and that, for integer lists, summing each list and adding the results equals summing their concatenation:
-
-```
-defmodule SumProofsTest do
-  use ExUnit.Case, async: true
-  use Lynx.Case
-
-  def sum([]), do: 0
-  def sum([x | xs]), do: x + sum(xs)
-
-  laws "sum" do
-    law sum_empty,
-      expects: sum([]) == 0,
-      proof: ~LEAN"""
-      simp [«sum_empty:ensures/0», «sum/1», Erlang.erlang.«==/2»]
-      """
-
-    law sum_append(l, r),
-      requires: is_integer_list(l) and is_integer_list(r),
-      expects: sum(l) + sum(r) == sum(l ++ r),
-      proof: ~LEAN"""
-      have sums (input : Lynx.Term)
-          (valid : «is_integer_list/1» input = .ok Lynx.Term.true) :
-          ∃ value, «sum/1» input = .ok (.integer value) ∧
-            ∀ right total, «sum/1» right = .ok (.integer total) →
-              ∃ joined, Erlang.erlang.«++/2» input right = .ok joined ∧
-                «sum/1» joined = .ok (.integer (value + total)) := by
-        induction input using «sum/1».induct with
-        | case1 => exact ⟨0, rfl, fun right total returned => ⟨right, rfl, by simpa using returned⟩⟩
-        | case2 head tail ih =>
-          cases head <;> simp [«is_integer_list/1», Erlang.erlang.«is_integer/1»] at valid
-          rename_i value
-          obtain ⟨subtotal, returned, append⟩ := ih valid
-          refine ⟨value + subtotal, by simp [«sum/1», returned], ?_⟩
-          intro right total rightReturned
-          obtain ⟨joined, appended, combined⟩ := append right total rightReturned
-          exact ⟨.cons (.integer value) joined, by simp [Erlang.erlang.«++/2», appended],
-            by simp [«sum/1», combined, Int.add_assoc]⟩
-        | case3 input notNil notCons => simp_all [«is_integer_list/1»]
-      have validity : «is_integer_list/1» l = .ok Lynx.Term.true ∧
-          «is_integer_list/1» r = .ok Lynx.Term.true := by
-        simpa [«sum_append:requires/2»] using requires
-      obtain ⟨leftSum, leftReturned, append⟩ := sums l validity.1
-      obtain ⟨rightSum, rightReturned, _⟩ := sums r validity.2
-      obtain ⟨joined, appended, combined⟩ := append r rightSum rightReturned
-      simp [«sum_append:ensures/2», leftReturned, rightReturned, appended, combined,
-        Erlang.erlang.«==/2»]
-      """
-  end
-
-  defp is_integer_list([h | t]), do: is_integer(h) and is_integer_list(t)
-  defp is_integer_list([]), do: true
-  defp is_integer_list(_), do: false
-end
-```
-
-`requires:` states the input assumptions and `expects:` must evaluate to `true` under those assumptions. Each `laws` block registers one ExUnit test and Lynx verifies all its laws together. The `~LEAN` sigils contain the proofs checked by Lean. Laws also remain callable from ordinary tests, which can be used for fuzzing and validation.
-
-Now run the example or all law groups with:
+The Intel GPU is the useful one here. The MX150 appears on the PCI bus, but my Xfce session runs on the UHD 620 with `i915kms`. The installed `drm-latest-kmod` and matching Intel Kaby Lake firmware provide the kernel side. The relevant part of `/etc/rc.conf` is:
 
 ```
-mix test test/laws/sum_test.exs
-mix test --only laws
+kld_list="i915kms coretemp cpuctl cuse nullfs"
+dbus_enable="YES"
+sddm_enable="YES"
+seatd_enable="YES"
 ```
 
-## The translation process
+`seatd` is installed and enabled because I also keep a Wayland session available. This Xfce desktop is X11. Xorg has a short Intel device file under `/usr/local/etc/X11/xorg.conf.d/20-modesetting.conf`:
 
-Lynx implements a model of the Erlang runtime in Lean, including all of its data types (except ports and the newly added native records). Once you state a law, it automatically translates the Erlang/Elixir which is part of the law to Lynx’ runtime, which is then proof checked.
+```
+Section "Device"
+    Identifier "Intel Modesetting"
+    Driver "modesetting"
+    Option "AccelMethod" "glamor"
+    Option "DRI" "3"
+EndSection
+```
 
-This technique is known as *mixed embedding*: your Erlang/Elixir functions become Lean functions (shallow embedding), which proofs reason about directly, while processes are modeled explicitly as a transition system over their states (deep embedding). If there are no bugs during translation, in the model of the Erlang runtime, or in Lean’s kernel, then the proofs are correct. Given the early nature of this project, you should expect bugs and limitations (for example, we do not yet implement all of Erlang’s built-in functions). Please file bug reports whenever you run into them!
+There is a separate `libinput` file for touchpad tapping and natural scrolling. Those are preferences, not prerequisites for FreeBSD graphics. The [FreeBSD Handbook’s Xorg chapter](https://docs.freebsd.org/en/books/handbook/x11/) is the better starting point for a fresh installation. Use the driver and kernel-module packages that match your release. In particular, do not paste my entire `kld_list` into a new system: `nullfs`, `cuse` and the CPU modules have jobs specific to my setup.
 
-## Getting started with laws
+One boot setting deserves its own warning. My `/boot/loader.conf` contains:
 
-A law states a property, `expects:`, that must hold for every input satisfying its assumptions, `requires:`. Several kinds of properties are straightforward to state and often catch real bugs. Here are some examples:
+```
+zfs_load="YES"
+compat.linuxkpi.i915_disable_power_well="0"
+hw.pci.do_power_nodriver="3"
+hw.pci.do_power_suspend="1"
+```
 
-- Totality: the function returns for every valid input, without raising or looping forever. Since a law can only prove its expectation when the computation returns, any `expects:` law doubles as a proof of totality for every input satisfying its `requires:`. The simplest one checks the result’s shape: `expects: is_binary(encode(term))`.
-- Roundtrip: one function undoes another, as with encoding and decoding, serializing and parsing, or compressing and decompressing: `expects: decode(encode(term)) == {:ok, term}`.
-- Equivalence: the function agrees with a simpler, obviously correct implementation, such as an optimized version against a naive one, or a rewrite against the code it replaces: `expects: fast_sort(list) == naive_sort(list)`.
-- Idempotence: applying a function twice is the same as applying it once, as with normalization and formatting: `expects: normalize(normalize(x)) == normalize(x)`.
-- Algebraic laws: the function interacts predictably with other operations, such as the `sum(l) + sum(r) == sum(l ++ r)` law in the example above.
+The Intel display power-well value is retained because it has been necessary for reliable display and suspend behavior **on this laptop**. The PCI settings are an established, fairly aggressive policy for unclaimed devices, not general T480 defaults. I would test one change at a time on another machine and keep a boot environment before experimenting with loader settings. Notice what is absent: I do not load `i915kms` twice from both loader and `rc.conf`, and NVMe is already in this GENERIC kernel.
 
-Note that stating a law does not necessarily imply the absence of bugs. For example, proving that a JSON encoder roundtrips for some terms, such as `JSON.decode(JSON.encode!(term)) == {:ok, term}`, does not prove that it emits JSON according to its specification!
+## Wi-Fi: What “5 GHz Works” Means
 
-Similarly, the algebraic law written above for `sum` also holds for `length`, so a sum implementation that simply calls `length` would be accepted, even though it is incorrect!
+The wireless card is an AX210. Its firmware comes from `wifi-firmware-iwlwifi-kmod-ax210`, and the package also owns a small file under `/boot/loader.conf.d/`. I leave that package-owned file alone. My network setup in `/etc/rc.conf` is:
 
-It is important to state each law with care, as it states both the required inputs and expected outcomes. Assumptions that are too strong make a law hold vacuously, while missing assumptions make it false, and therefore unprovable, so review `requires:` as carefully as `expects:`.
+```
+wlans_iwlwifi0="wlan0"
+create_args_wlan0="wlanmode sta regdomain ETSI country DE"
+ifconfig_wlan0="WPA DHCP"
+ifconfig_wlan0_ipv6="inet6 accept_rtadv"
+```
 
-Finally, because Lynx translates your Erlang/Elixir program to Lean, it relies on whole program analysis. It supports both sequential and concurrent features of the Erlang runtime, such as the process dictionary and spawning processes, but it cannot prove anything that involves external systems, running either over the network (sockets) or I/O (ports).
+I am in Germany, hence the regulatory domain and country. Use the values appropriate to your location. The network credentials live in the wireless supplicant configuration, not in this article.
 
-## Using it with coding agents
+At the time I checked, `ifconfig wlan0` showed an associated connection on **channel 36, 5180 MHz, VHT/80, 802.11ac**. That is a working 5 GHz connection. It does not establish 6 GHz or Wi-Fi 6 operation merely because the card’s product name says Wi-Fi 6E. When diagnosing this, look at the negotiated channel and media line, not the card’s marketing name:
 
-The growing interest in formally verifying our programs is largely driven by AI and coding agents. Lynx embraces this trend, and we recommend the following approach:
+```
+ifconfig wlan0
+sysctl net.wlan.devices
+```
 
-- Defining properties: you can use coding agents to help you explore and define properties, but we strongly recommend a human-in-the-loop approach, where you carefully review and validate each law. Luckily, laws are written in plain Erlang/Elixir, so you can leverage your existing knowledge to understand them.
-- Writing proofs: for the proofs themselves, you can delegate the work to coding agents. Lean’s kernel won’t let an agent write an invalid proof (except for soundness issues in the kernel). This makes proof writing particularly well suited for automation. Unless there is a bug in our translation process, the checked proofs state the laws about our Erlang/Elixir program.
+I have resisted adding speculative `iwlwifi` power-save knobs. If wireless or idle power goes odd, I first check the actual connection, route, CPU idle state and busy processes. The [FreeBSD networking chapter](https://docs.freebsd.org/en/books/handbook/network/) covers the normal `wlan`/WPA/DHCP setup in more detail.
 
-More precisely, Lynx rejects every axiom other than Lean’s standard `propext`, `Classical.choice`, and `Quot.sound`, so proofs cannot be completed with `sorry`, `native_decide`, or new axioms. Lynx can also check your proofs against multiple kernels.
+## Video Decoding: I Checked the Decoder
 
-In other words, humans are responsible for specifying what correctness means, while coding agents can take care of proving it. Ask your coding agent to run `mix help Lynx` after installing Lynx, and you are ready to get started.
+Video playback was the last browser detail I wanted to settle properly. Intel’s `i915kms` gives me `/dev/dri/renderD128`, and the installed `libva-intel-media-driver` exposes H.264, HEVC and VP9 decoding through VA-API. It does not expose AV1 decoding on this GPU. A first check is:
 
-## Additional features
+```
+vainfo --display drm --device /dev/dri/renderD128
+```
 
-### Concurrency
+That only says what the driver *can* decode. It does not say what a browser *did* decode. I learned this with Chromium: `chrome://gpu` looked happy, while an H.264 test video still used `FFmpegVideoDecoder` in software. On this installation, Chromium’s VA-API setup did not choose the working render node until I started it with:
 
-Lynx can prove properties about sequential and concurrent programs. Because concurrent programs in Erlang/Elixir are built on top of well-defined primitives, such as spawning processes, sending and receiving messages, links, monitors, and so forth, Lynx models these operations and ensure concurrent laws hold for every interleaving of processes. Each proof has to state the upper bound of steps the concurrent system must take to guarantee all involved processes terminate.
+```
+chrome --render-node-override=/dev/dri/renderD128
+```
 
-Exploring all possible interleavings can become expensive quickly, so Lynx uses [sleep sets](https://link.springer.com/book/10.1007/3-540-60761-7) to reduce the state space, exploring steps that commute only once. Alternatively, you may use `reaches:` instead of `expects:` to validate that a single outcome of a concurrent program is possible (instead of checking all of its executions).
+For normal use I put that flag in a **per-user** `chromium-browser.desktop` override under `~/.local/share/applications`, leaving the package’s launcher untouched. Its relevant line is:
 
-One caveat to keep in mind is that timers and receive timeouts do not measure wall-clock time, so the model may fire them at any point, including orders elapsed time would rule out. This makes `expects:` laws cover more runs than Erlang/OTP can take, but it also means a run found by `reaches:` is possible in the model, and not necessarily in Erlang/OTP.
+```
+Exec=/usr/local/bin/chrome --render-node-override=/dev/dri/renderD128 %U
+```
 
-### Debugging and Profiling
+After fully quitting and relaunching Chromium from that menu entry, `chrome://media-internals` reported `VaapiVideoDecoder` and `kIsPlatformVideoDecoder: true` for a controlled 720p H.264 clip. Sending a URL to an already-running Chromium process would not prove that the new flag took effect. If the DRM device number changes, the launcher needs another look.
 
-If you set `LYNX_DEBUG=lean`, Lynx will write all generated Lean files to disk and emit a report of how long each translated module and law takes to verify. Set `LYNX_CACHE=0` to disable the verification cache and receive full verification reports.
+Firefox has its own set of preferences in my normal profile: VA-API enabled, AV1 disabled, and hardware video decoding and WebRender forced on. `about:support` reports EGL, DMABUF and the expected decode capabilities. More decisively, a disposable Firefox profile using those video settings played the same local H.264 clip while its decoder log reported successful VA-API initialization and decoded frames. That is the difference between “supported” and “used”.
 
-You can also set `LYNX_DEBUG=olean` to additionally write the compiled `.olean` files, so you can use projects like [leanprof](https://github.com/unbalancedparentheses/leanprof) to profile the laws directly.
+So both browsers decode H.264 in hardware. One caveat matters in practice: a site can choose AV1, which this UHD 620 cannot decode in hardware. The codec, not just the browser, determines the result.
 
-### Multi-kernel verification
+## Bluetooth Audio to the MUVO
 
-Set the `LYNX_EXPORT` variable to export all elaborated proofs. The elaborated proofs can then be rechecked by Lean’s kernel and the independent checkers bundled with Lean. Lynx’s own runtime proofs are checked by all of them. Some checkers bound how much computation they perform, so proofs that rely on heavy evaluation may exhaust their fuel, which is reported separately from a rejection.
+My Creative MUVO 2c works as a Bluetooth speaker, but its route to Xfce’s volume control is longer than the route on many Linux desktops:
 
-## Alternative solutions and pitfalls
+```
+Bluetooth controller → paired MUVO → FreeBSD Bluetooth audio
+    → virtual_oss (/dev/dsp9) → PulseAudio OSS sink → Xfce applications
+```
 
-While designing Lynx, I considered different solutions and approaches for formally verifying Elixir programs. Initially, I explored SMT-based verifiers, such as [Dafny](https://dafny.org) or [Why3](https://www.why3.org), where you annotate programs with specifications and invariants, and proofs are discharged automatically, with little need to write them by hand.
+The paired device has a local name in `/etc/bluetooth/hosts`. I am leaving hardware addresses and pairing material out of the article, since pairing is specific to your own speaker. On this machine, `/etc/rc.conf` contains:
 
-My early experiments quickly showed this direction to be impractical: verification of simple programs often took too long, and small modifications to the implementation could lead to [solver instability](https://www.andrew.cmu.edu/user/bparno/papers/mariposa.pdf).
+```
+hcsecd_enable="YES"
+virtual_oss_configs="muvo"
+virtual_oss_muvo="-S -C 2 -c 2 -r 48000 -b 16 -s 16ms -R /dev/null -P /dev/bluetooth/muvo -d dsp9"
+```
 
-During this time, I read a post by Victor Taelin, author of the Bend programming language, saying he would rather optimize for explicit proofs and performance, given coding agents can take the brunt of the work of writing them. This made me change my priorities and focus on proof assistants.
+`virtual_oss` itself is part of the base system on FreeBSD 15.1, including its rc.d script. The `virtual_oss_bluetooth` package only adds the Bluetooth backend. `virtual_oss_enable` stays at its default of `NO`, so nothing starts at boot. When I want the speaker, I run `muvo-connect.sh`, a crude little script that does the trick. It starts Bluetooth, `hcsecd` and the named `virtual_oss` instance, then builds the PulseAudio side:
 
-I explored a few languages, modeling Erlang/Elixir data structures and runtimes in each of them. From this process, Lean and F* came out as the leading candidates. I chose Lean due to its current uptick in usage by coding agents, with companies like [Mistral releasing its own fine-tuned models focused on Lean](https://mistral.ai/news/leanstral/).
+```
+pactl load-module module-oss device=/dev/dsp9 sink_name=muvo
+pactl load-module module-remap-sink sink_name=muvo_volume master=muvo
+pactl set-sink-volume muvo_volume 70%
+pactl set-default-sink muvo_volume
+```
 
-Unlike SMT-based verifiers, which rerun their automated proofs after each change, hand-written proofs must be updated whenever the code they reason about changes, and the shallow embedding ties them to the shape of the translated code. Therefore, updating Lean, Erlang, or Elixir versions may require your proofs to be updated to match the latest version of the code. Once again, coding agents can be responsible for this work, but it is a trade-off worth keeping in mind.
+The extra `module-remap-sink` layer gives the speaker a PulseAudio volume of its own, and that is what the Xfce volume control talks to. The script also moves any stream that landed on the raw `muvo` sink over to `muvo_volume`. Streams already playing on the laptop speakers stay where they are, so a running video needs a restart or a quick move in `pavucontrol`. `muvo-connect.sh stop` points the default back at `dsp0`, unloads both modules and stops the `virtual_oss` instance. Bluetooth itself keeps running.
 
-> Acknowledgements: I’d like to thank Dániel Horpácsi, Péter Bereczky, and Benjamin Rosta for their extensive feedback and suggestions, both in Lynx and in this article. All opinions and mistakes are my own.
+This is a working arrangement, but those `dsp9` and device-name choices describe **my** host, not a magic universal number. If you build the same path, inspect `/dev/sndstat` and `pactl list short sinks` at each step. Bluetooth audio is something I switch on when I want it, not something I keep active all day.
+
+## The Webcam: One Zoom Call, No Drama
+
+The built-in camera is the easiest part of this article. The `webcamd` package runs the Linux UVC driver in userspace and exposes the camera as a V4L2 device. Two pieces of configuration are needed:
+
+```
+sysrc webcamd_enable="YES"
+pw groupmod webcamd -m chofstede
+```
+
+The package’s devd rules start `webcamd` when the camera appears, and it creates `/dev/video0` and `/dev/video1`, owned by the `webcamd` group. The second node carries metadata, not a picture, so applications should use `video0`. Log out and back in after the group change. `v4l2-ctl --list-devices` from `v4l-utils` is the quick check that the camera is there.
+
+The real test was a 45-minute Zoom call in Firefox this morning. The camera worked for the whole call, and I didn’t have to think about it once. That is how it should be.
+
+## Power: About 3 W at Idle
+
+At idle, `powermon` shows me **roughly 3 W for the CPU package**, and the screenshot above catches an even lower reading. That is the CPU package only, not the whole laptop: the display, radios and everything else come on top. My older article measured at a different point in the configuration, so the two numbers are not a before-and-after comparison. The configuration also retains an Intel display workaround for reliability. I am not going to trade a working resume for a prettier idle number.
+
+This machine currently uses Intel Speed Shift with an EPP of **50** and the `Cmax` idle policy. The resolved CPU idle level is C8. I disabled the older `powerd` service after checking that Speed Shift was already controlling frequency:
+
+```
+# /etc/rc.conf
+powerd_enable="NO"
+performance_cx_lowest="Cmax"
+economy_cx_lowest="Cmax"
+```
+
+To see the *current* state rather than assume those lines had the intended effect:
+
+```
+sysctl dev.hwpstate_intel.0.epp hw.acpi.cpu.cx_lowest
+sysctl hw.acpi.acline hw.acpi.battery.rate
+```
+
+`hw.acpi.battery.rate` only means something on battery, and only after the workload has settled.
+
+## ZFS, PF and a Private VM Network
+
+The T480 boots from an NVMe SSD into ZFS. `zroot` currently uses `lz4` compression and has `atime` off. FreeBSD’s stock daily scrub check is off by default. My `/etc/periodic.conf` turns it on for `zroot` with a 35-day threshold, but only when `hw.acpi.acline` says the laptop is on AC power. Since `periodic.conf` is just shell, that is a three-line `if`:
+
+```
+daily_scrub_zfs_enable="NO"
+if [ "$(/sbin/sysctl -n hw.acpi.acline 2>/dev/null)" = "1" ]; then
+    daily_scrub_zfs_enable="YES"
+fi
+```
+
+A scrub that has already started keeps running if I unplug the laptop. A sleeping or powered-off laptop can miss that nightly cron run, so I still check `zpool status` myself. My `/etc/sysctl.conf` also requests 4 KiB minimum sectors for *future* ZFS vdev creation. That knob does not change the geometry of the existing pool.
+
+The rest of that sysctl file is deliberately small: S3 for lid and sleep button, process visibility limited across user IDs and groups, randomized PIDs, and bridge-filter settings below. Those privacy settings can make an unprivileged service check look incomplete, so I use `sudo` when I need a full process view. I did not add a page of TCP or scheduler “optimizations” to achieve the idle reading.
+
+I also keep a private `bhyve` network on `bridge0`, with `dnsmasq` serving guests and PF providing NAT through either Wi-Fi or Ethernet. That is why this workstation’s firewall is more involved than a laptop that only browses the web:
+
+```
+# /etc/rc.conf, abbreviated
+cloned_interfaces="bridge0"
+ifconfig_bridge0="inet 192.168.87.1 netmask 255.255.255.0"
+gateway_enable="YES"
+vm_enable="YES"
+vm_dir="zfs:zroot/bhyve"
+dnsmasq_enable="YES"
+pf_enable="YES"
+pflog_enable="YES"
+```
+
+`dnsmasq` binds to `bridge0` and hands out addresses in `192.168.87.100` to `.150`, advertising `192.168.87.1` as router and DNS server. The key shape of `/etc/pf.conf` is:
+
+```
+uplinks = "{ wlan0 em0 }"
+vm_net = "192.168.87.0/24"
+set skip on lo0
+nat on wlan0 inet from $vm_net to any -> (wlan0:0)
+nat on em0 inet from $vm_net to any -> (em0:0)
+block in log all
+block in log quick on $uplinks inet from $vm_net to any
+pass out all keep state
+pass in quick on bridge0 all keep state
+pass in on $uplinks inet proto udp from any port 67 to any port 68
+pass in on $uplinks inet6 proto udp from any port 547 to any port 546
+pass in inet proto icmp all
+pass in inet6 proto ipv6-icmp all
+```
+
+PF blocks unsolicited inbound TCP and UDP connections on the physical interfaces, permits outbound traffic with state, trusts the VM bridge, and NATs that subnet on either `wlan0` or `em0`. The DHCP and ICMP exceptions allow normal client networking, IPv6 neighbor discovery and path MTU discovery. The `quick` rule drops packets arriving from a physical uplink while claiming to originate in my private VM subnet. In `/etc/sysctl.conf`, bridge filtering is done on `bridge0` rather than on every member as well:
+
+```
+net.link.bridge.pfil_bridge=1
+net.link.bridge.pfil_member=0
+```
+
+This arrangement has consequences. `sshd` is enabled, but a new SSH connection from the physical LAN is blocked by PF unless I add a rule. The VM bridge is trusted, so guests can reach host services. It is not a guest-isolation design. If you do not run VMs, you do not need to copy this bridge, forwarding, DNS or NAT setup. If you do, read and validate your complete PF ruleset before loading it, especially while connected remotely.
+
+## Chezmoi: Familiar Dotfiles, FreeBSD-Specific Behavior
+
+My [chezmoi and Git article](https://hofstede.it/chezmoi-and-git-dotfiles-without-pretending-every-machine-is-the-same/) explains why I keep source state and machine state separate. On this laptop, chezmoi points to the `freebsd-workstation` branch of my dotfiles repository. It manages fish, Neovim, Git, SSH configuration, Atuin, the OpenPGP card-state file and other small parts of my home directory.
+
+The branch is not a blind copy of my Linux setup. `.chezmoiignore` excludes `systemd` files, Linux shell startup files, Konsole state and other inappropriate paths when `.chezmoi.os` is `freebsd`. Templates select `/usr/local` program paths and the FreeBSD `oct-git` wrapper. The SSH template points my Git host at the card agent’s socket. The card-state template uses `Pinentry` on FreeBSD, rather than assuming a Linux keyring is present.
+
+That is the practical value of a FreeBSD branch: I can share the preferences that make my shell and editor feel like mine without asking a FreeBSD machine to behave like Fedora. `chezmoi diff`, `chezmoi status` and `chezmoi ignored` are the useful commands when bringing that branch onto another installation.
+
+## A Rust OpenPGP Card Stack for SSH and Git
+
+For card-backed operations I use three Rust tools from the [OpenPGP Card project](https://codeberg.org/openpgp-card): `oct` to inspect and administer cards, `oct-git` to sign Git data, and `openpgp-card-ssh-agent` for SSH authentication. I wrote [FreeBSD ports for those tools](https://codeberg.org/Larvitz/freebsd-openpgp-card-ports), but this laptop currently runs my existing FreeBSD binaries from `~/.cargo/bin`. `pcsc-lite` and `ccid` provide the smart-card plumbing, with `pcscd` enabled at boot. My local `pcscd` runs with `--disable-polkit`. Think about that one before copying it.
+
+The agent starts at Xfce login through a desktop entry. Its `Exec` points to a small wrapper, because `.desktop` files do not expand shell variables like `$XDG_RUNTIME_DIR` in that field. The wrapper creates a private directory, puts the pinentry helper on `PATH` and starts the agent on a Unix socket, unless this login already has one:
+
+```
+#!/bin/sh
+set -eu
+
+: "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR must be set by the desktop session}"
+socket_dir="$XDG_RUNTIME_DIR/openpgp-card"
+socket="$socket_dir/ssh-agent.sock"
+umask 077
+mkdir -p "$socket_dir"
+chmod 700 "$socket_dir"
+
+# The Rust card tools look for an executable named pinentry on PATH.
+PATH="$HOME/.local/libexec/openpgp-card:$PATH"
+export PATH
+
+# An existing socket means this login already runs an agent.
+if [ -S "$socket" ]; then
+    exit 0
+fi
+if [ -e "$socket" ]; then
+    echo "Refusing to replace unexpected path: $socket" >&2
+    exit 1
+fi
+
+exec "$HOME/.cargo/bin/openpgp-card-ssh-agent" -H "unix://$socket"
+```
+
+The runtime directory is fresh on every login, so an existing socket means the agent is already running in this session. The check stops a second launch from replacing it.
+
+My SSH configuration selects that socket with `IdentityAgent` for the Git host. Git’s `gpg.program` points to a wrapper around `oct-git` that puts my GTK pinentry on `PATH`. The card-state configuration asks for the PIN through `Pinentry`. SSH to my Forgejo instance authenticates with the card, and signed commits carry a real PGP signature. Global `commit.gpgsign` is **off**: I sign when I ask for it.
+
+One trap: GnuPG’s `scdaemon` can take exclusive control of the card. On this laptop, `oct list` found no card while `scdaemon` held it, then found it immediately after `gpgconf --kill scdaemon`. I keep GnuPG installed for other OpenPGP work, but use the Rust tools as the normal card SSH and Git path. If your own card seems to vanish, check the competing card daemon before reinstalling three Rust tools.
+
+## Agents on the Laptop
+
+I do agentic development on this machine as well. I use **Codex** and **Crush** here, the latter with models through OpenRouter. The models run elsewhere. The laptop is my terminal, browser, editor and build environment for that work.
+
+That workload is a useful test of the whole desktop. It touches SSH authentication, Git signing, browsers, editor configuration, network access and ordinary package tooling. All of those pieces work together here. The machine has stopped feeling like a FreeBSD demonstration and started feeling like a laptop again.
+
+## If You Are Setting Up Your Own T480
+
+Use this as a map, not a file to paste wholesale. The order I would follow is:
+
+1. Get the Intel DRM driver and Xorg/Xfce session working, then confirm that /dev/dri/renderD128 exists.
+2. Install firmware for the wireless adapter actually fitted to your T480, then check the negotiated band and mode with ifconfig.
+3. Check vainfo, then check a real browser decoder. A capabilities page alone is insufficient.
+4. Add Bluetooth audio only if you need it, and trace each hand-off from the paired device to /dev/dsp* to the PulseAudio sink.
+5. Measure power under repeatable conditions before copying loader or CPU settings from somebody else’s machine.
+6. Bring in dotfiles and card tooling after the basic desktop and PC/SC service are stable.
+
+My old post described the work required to make this T480 viable. This one describes the result: a FreeBSD laptop with Wi-Fi, browsers, a webcam, a speaker, smart-card authentication, development tools and low idle *CPU-package* power, where I can open the lid and get on with the day. That is exactly what I wanted from it.
+
+#### Comments
+
+You can use your [Mastodon](https://joinmastodon.org) or other ActivityPub account to comment on this article by replying to the associated [post](https://burningboard.net/@Larvitz/117445592016534323).
+
+Search for the copied link on your Mastodon instance to reply.

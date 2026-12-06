@@ -6,18 +6,4 @@ Apache Juneau 10.0.0 is a major release and a complete modernization of the fram
 
 #### Related Articles
 
-[Apache Shiro 2.0 Released](<https://www.i-programmer.info/news/80-java/17058-apache-shiro-20-released.html>) [Java API for RESTful Web Services 2.1 Released](<https://www.i-programmer.info/news/80-java/11077--java-api-for-restful-web-services-21-released.html>) To be informed about new articles on I Programmer, sign up for our [weekly newsletter](<https://www.i-programmer.info/edit-profile.html?layout=form>),[ ](<https://s3.amazonaws.com/com.alexa.toolbar/atbp/hfdfGO/download/index.htm>)subscribe to the [RSS feed](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=3&format=raw>) and follow us on [Facebook](<http://www.facebook.com/pages/iProgrammer/127140977307932#%21/pages/iProgrammer/127140977307932?v=wall>) or [Linkedin](<http://www.linkedin.com/company/i-programmer>). | 
-
-* * *
-
-[GitHub Copilot App for Beginners - The Course ](<https://www.i-programmer.info/news/90-tools/19290-github-copilot-app-for-beginners-the-course-.html>)  
-17/11/2026  
-**GitHub Copilot App for Beginners** is a free, hands-on course, designed to teach developers how to direct, supervise, and review AI coding agents using the desktop GitHub Copilot App.   
-
----  
-
-* * *
-
-[What Happened At JCON Europe 2026](<https://www.i-programmer.info/news/80-java/19299-what-happened-at-jcon-europe-2026.html>)  
-20/11/2026  
-JCON Europe, the annual, community-driven conference for Java developers organized by Java User Group Oberpfalz and JAVAPRO Magazine, took place in Cologne, Germany, from April 20–23. We provide an [ ... ]
+[Apache Shiro 2.0 Released](<https://www.i-programmer.info/news/80-java/17058-apache-shiro-20-released.html>) [Java API for RESTful Web Services 2.1 Released](<https://www.i-programmer.info/news/80-java/11077--java-api-for-restful-web-services-21-released.html>) To be informed about new articles on I Programmer, sign up for our [weekly newsletter](<https://www.i-programmer.info/edit-profile.html?layout=form>),[ ](<https://s3.amazonaws.com/com.alexa.toolbar/atbp/hfdfGO/download/index.htm>)subscribe to the [RSS feed](<https://www.i-programmer.info/component/ninjarsssyndicator/?feed_id=3&format=raw>) and follow us on [Facebook](<http://www.facebook.com/pages/iProgrammer/127140977307932#%21/pages/iProgrammer/127140977307932?v=wall>) or [Linkedin](<http://www.linkedin.com/company/i-programmer>). [](<https://amzn.to/4iJFqTH>)

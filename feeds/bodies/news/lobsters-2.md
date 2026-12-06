@@ -1,84 +1,68 @@
-Most software presumes that everything around it can change. This is an idea I’m radically challenging with some of my work such as in [reducing the startup overhead for dynamically linked binaries](https://fzakaria.com/2026/12/03/stop-linking-by-symbol).
-
-Nix is beautiful and immutable. Once built, nothing changes. Any small change you make cascades up through the dependency graph, triggering rebuilds of everything that depends on it, like some fractal pattern unfolding through the store.
-
-Despite this lovely property, most software is not designed to take advantage of it.
-
-Nixpkgs is [Wine](https://www.winehq.org/) for [FHS](https://refspecs.linuxfoundation.org/FHS_3.0/fhs/index.html) software.
-
-Despite the largess of packages in [Nixpkgs](https://github.com/NixOS/nixpkgs), most of them still rely on the compatibility layer to function correctly within the store-model. They are written for a filesystem with `/usr/lib` and `/etc`, where files get replaced underneath you, and we run them on Nix through a compatibility layer.
-
-We need to stop writing software **WITH** Nix but rather **FOR** Nix.
-
-[![Change my mind meme. A man sits at a table on a campus lawn behind a sign that reads "nixpkgs is Wine for FHS software. Change my mind".](https://fzakaria.com/assets/images/derived/for_nix_change_my_mind_meme-964w.webp)](https://fzakaria.com/assets/images/for_nix_change_my_mind_meme.png)
-
-What is the Wine compatibility layer for FHS software? It is the `substituteInPlace`, `wrapProgram`, `patchShebangs`, and `patchelf` tools that adapt software expecting a mutable filesystem to the immutable Nix store.
-
-We ported the software *with* Nix. Nobody ported it *for* Nix.
-
-Why am I making such a distinction? The difference between “with” and “for” Nix can be profound.
-
-Software written *for* Nix can assume immutability, predictable paths, and a fully known dependency graph. It can skip the compatibility layer entirely, leading to faster startup times, simpler code, and fewer runtime surprises.
-
-Let’s look at one real program first: `ansible` from nixpkgs.
+A little-known quirk of the `addEventListener` method in the HTML DOM is that it discards duplicates.
 
 ```
-$ nix build nixpkgs#ansible
+let counter = 0;
+function logMessage(e) {
+    console.log(`${++counter} ${e.detail.text}`);
+}
 
-$ file result/bin/ansible
-result/bin/ansible: a /nix/store/8favl12d…-bash-5.3p9/bin/bash -e script, ASCII text executable
+let sampleEvent = new EventTarget();
 
-$ wc -l < result/bin/ansible
-111
+sampleEvent.addEventListener("message", logMessage);
+sampleEvent.addEventListener("message", logMessage);
+
+// This prints only one message!
+sampleEvent.dispatchEvent(new CustomEvent("message",
+    { detail: { text: "hello" } } ));
+
+// This removes the (singular) event handler.
+sampleEvent.removeEventListener("message", logMessage);
+
+// No message!
+sampleEvent.dispatchEvent(new CustomEvent("message",
+    { detail: { text: "anybody there?" } } ));
 ```
 
-In order to run `ansible`, Nixpkgs builds a wrapper script that sets up the environment correctly. It prepends 18 directories to `PATH` and performs other necessary environment adjustments before invoking the real entry point.
+This behavior is [part of the specification](https://dom.spec.whatwg.org/#add-an-event-listener):
 
-That “entry point” is the upstream Python script with one line injected by [`wrap-python.nix`](https://github.com/NixOS/nixpkgs/blob/master/pkgs/development/interpreters/python/wrap-python.nix):
+> 1. If eventTarget’s event listener list does not contain an event listener whose type is listener‘s type, callback is listener‘s callback, and capture is listener‘s capture, then append listener to eventTarget‘s event listener list.
+
+The new listener is added only if it doesn’t already exist on the target with the same type (event name), callback, and capture mode.
+
+But what if you really want to be notified twice?
+
+You will want to register two different function objects that both lead to the same underlying function. For example, you could wrap them inside separate functions.
 
 ```
-#!/nix/store/9qkpw966…-python3-3.13.18/bin/python3.13
-# -*- coding: utf-8 -*-
-import sys;import site;import functools;sys.argv[0] = '/nix/store/1y48rvcj…-python3.13-ansible-core-2.21.1/bin/ansible';functools.reduce(lambda k, p: site.addsitedir(p, k), ['/nix/store/1y48rvcj…-python3.13-ansible-core-2.21.1/lib/python3.13/site-packages','/nix/store/yqrymwyh…-python3.13-ansible-13.7.0/lib/python3.13/site-packages','/nix/store/j0diqhis…-python3.13-passlib-1.9.3/lib/python3.13/site-packages', … 75 more … ], site._init_pathinfo())
+let handler1 = function(e) { logMessage(e); };
+let handler2 = function(e) { logMessage(e); };
+sampleEvent.addEventListener("message", handler1);
+sampleEvent.addEventListener("message", handler2);
+
+⟦ ... ⟧
+
+sampleEvent.removeEventListener("message", handler1);
+sampleEvent.removeEventListener("message", handler2);
 ```
 
-Nixpkgs adds 78 `site-packages` directories to `sys.path` in that single line. Python will then search each of those directories for the modules it needs, one by one. 🐌
+Or you could use a lambda.
 
-This is despite us knowing exactly where every module lives at build time. 🤦
+```
+let handler1 = e => logMessage(e);
+let handler2 = e => logMessage(e);
+```
 
-*We will see shortly how Nix can leverage that knowledge to avoid all this redundant searching.*
+Or you could use `bind()`.
 
-Nothing is unique to Python here. Every language has some equivalent to `sys.path` or `PATH` that it searches for modules, libraries, or binaries at runtime.
+```
+let handler1 = logMessage.bind();
+let handler2 = logMessage.bind();
+```
 
-I ran `strace` over the `--version` flag of fifteen programs from nixpkgs and counted the file lookups that came back `ENOENT`. 
-This is a measure of the redundant work each program does while trying to locate its dependencies.
+Normally, `bind()` is used to bind to the current `this`. Here, we bind to nothing since `logMessage` doesn’t use `this` anyway. Each bind produces a new function object, so they are considered distinct callbacks for the purpose of `addEventListener` duplicate removal.
 
-We are doomed to repeat needless work. `jekyll` asks the filesystem for a file that is not there 8,167 times before it prints its version, and `cloc` fails 95% of its lookups. The waste grows with every dependency, and on a slow or networked filesystem each of those misses is a round trip.
+Note that in all cases, if you want to remove the handler later, you need to remember it so that you can pass it to `removeEventListener`.
 
-The problem goes beyond just redundant lookups. It is compounded by the fact that many programs do not trust their own caches and repeatedly re-validate files that are guaranteed not to change, leading to unnecessary computation and I/O overhead.
-
-A classic example is Python’s handling of compiled bytecode. Even though the source files are in the immutable `/nix/store`, Python still opens and reads them to verify that the cached `.pyc` files are up to date, resulting in unnecessary I/O.
-
-`aws --version` for instance re-reads and hashes 869 source files, only to confirm that the `.pyc` files it already has are still valid.
-
-> **Aside**
-> Python already has the fix: [PEP 552](https://peps.python.org/pep-0552/) defines an *unchecked* hash mode for sources that cannot change. Nixpkgs does not use it, because `SOURCE_DATE_EPOCH` makes `compileall` default to the *checked* mode.
-
-The idea of doing needless work is not hard to grasp. Nothing here is incredibly novel and most already have solutions in place for their respective ecosystems.
-
-| Runtime | Searches | Somebody’s fix |
-| --- | --- | --- |
-| ELF | `RUNPATH` × `NEEDED` | [Shrinkwrap](https://fzakaria.com/2022/03/14/shrinkwrap-taming-dynamic-shared-objects), Guix’s [per-package loader cache](https://guix.gnu.org/en/blog/2021/taming-the-stat-storm-with-a-loader-cache/) |
-| JVM | `CLASSPATH` | [JarIndex](https://fzakaria.com/2024/11/08/jvm-boot-optimization-via-javaindex), AppCDS |
-| Python | `sys.path` | `sys.meta_path` finders, PEP 552 |
-| Node | `node_modules`, walking up to `/` | [Yarn Plug’n’Play](https://yarnpkg.com/features/pnp) |
-| Ruby | `$LOAD_PATH` × gems | [bootsnap](https://github.com/Shopify/bootsnap) |
-| Shell | `PATH` | [resholve](https://github.com/abathur/resholve) |
-
-The twist with Nix is that these tables can be precomputed and guaranteed to be correct, because the inputs are immutable. There is no need for invalidation logic or runtime checks. They reside in the `/nix/store` and are inputs like any other.
-
-Nix changed how we build software. It has barely changed the software we build.
-
-We need to think beyond using Nix purely for its reproducibility guarantees and start designing software that is purpose-built for the immutability and precomputed knowledge that the Nix store provides.
-
-Those who cannot remember the past are condemned to repeat it. Our programs cannot remember their own build, so they repeat it on every start.
+- ![](https://devblogs.microsoft.com/oldnewthing/wp-content/uploads/sites/38/letter-avatar/d0816b8aa3e1f2a131a7f3e73b2571cd.svg) .comment-author .vcard <span class="author-name" <cite class="fn">Neil Rashbrook</cite> </span> Neil Rashbrook <time pubdate datetime="2026-12-05T03:27:24-08:00"> </time> 15 hours ago 2 Copy link to comment by Neil Rashbrook <a href="javascript:void(0)" title="Collapse this comment"> Collapse comment by Neil Rashbrook </a> .comment-meta .commentmetadata I don’t know what that ⟦ ... is supposed to be, but it breaks the Atom feed (XML documents are not allowed to contain control characters). [Log in to Vote or Reply](https://devblogs.microsoft.com/oldnewthing/wp-login.php?redirect_to=https%3A%2F%2Fdevblogs.microsoft.com%2Foldnewthing%2F20261204-32%2F%3Fp%3D112926%2F%23comments) #comment-## .children
+  - ![](https://devblogs.microsoft.com/oldnewthing/wp-content/uploads/sites/38/letter-avatar/d84ff6e7683f4ac9451e13daa4377d82.svg) .comment-author .vcard <span class="author-name" <cite class="fn">Richard Cox</cite> </span> Richard Cox <time pubdate datetime="2026-12-05T03:56:10-08:00"> </time> 15 hours ago 1 Copy link to comment by Richard Cox <a href="javascript:void(0)" title="Collapse this comment"> Collapse comment by Richard Cox </a> .comment-meta .commentmetadata It seems to be an escape (‘\x1b’), which is often ctrl-], rather than ‘]’. Typo? Until fixed RSS/atom is broken! [Log in to Vote or Reply](https://devblogs.microsoft.com/oldnewthing/wp-login.php?redirect_to=https%3A%2F%2Fdevblogs.microsoft.com%2Foldnewthing%2F20261204-32%2F%3Fp%3D112926%2F%23comments) #comment-##
+- ![](https://devblogs.microsoft.com/oldnewthing/wp-content/uploads/sites/38/nsl_avatars/777c212f14a64cf5b26d444562d40a50-96x96.png) .comment-author .vcard <span class="author-name" <cite class="fn">Csaba Varga</cite> </span> Csaba Varga <time pubdate datetime="2026-12-04T22:26:54-08:00"> </time> December 4, 2026 0 Copy link to comment by Csaba Varga <a href="javascript:void(0)" title="Collapse this comment"> Collapse comment by Csaba Varga </a> .comment-meta .commentmetadata > Note that in all cases, if you want to remove the handler later, you need to remember it so that you can pass it to removeEventListener. One of the recent[*] nice DOM changes is that removeEventListener can take an AbortSignal inside its third parameter now. This doesn't just mean you can forget the handler reference and still be able to remove it later, but you can also add a bunch of event handlers with the same signal and remove them all with a single abort() call. It can simplify cleanup significantly. [*] "Recent" as in "happened in the last five years"....[Read more](javascript:void(0))> Note that in all cases, if you want to remove the handler later, you need to remember it so that you can pass it to removeEventListener. One of the recent[*] nice DOM changes is that removeEventListener can take an AbortSignal inside its third parameter now. This doesn’t just mean you can forget the handler reference and still be able to remove it later, but you can also add a bunch of event handlers with the same signal and remove them all with a single abort() call. It can simplify cleanup significantly. [*] “Recent” as in “happened in the last five years”. Truly recent developments usually aren’t implemented in all popular browsers yet, and if you have to polyfill it for some of your visitors, you may as well avoid the feature and have everyone run the same code path. [Read less](javascript:void(0)) [Log in to Vote or Reply](https://devblogs.microsoft.com/oldnewthing/wp-login.php?redirect_to=https%3A%2F%2Fdevblogs.microsoft.com%2Foldnewthing%2F20261204-32%2F%3Fp%3D112926%2F%23comments) #comment-##
